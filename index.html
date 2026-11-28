@@ -287,7 +287,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795896803";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795900619";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -374,6 +374,10 @@ const heardLabel = s => !s ? '' : (s.heardFrom || '') + (s.heardFrom === 'Return
 const HEARD_FROM = ['Walk In / Drive By', 'Returning Customer', 'Referred', 'Google', 'Apple Maps', 'Website', 'Facebook', 'Instagram', 'OfferUp', 'OfferUp - Sam', 'Chat GPT'];
 const PAYOUTS = ['Cash','Apple Pay','Cash App','Zelle','PayPal','Trade-in credit'];          // how a buyback seller gets paid
 const SAM_PAYS = ['Apple Pay','Cash App','Zelle','PayPal'];
+/* Nov 28: split buyback payouts (e.g. $1,000 cash + $900 Apple Pay). payout = 'Split', payoutSplit = [{method, amount}] */
+const bbParts = b => b && b.payout === 'Split' && Array.isArray(b.payoutSplit || b.split) ? (b.payoutSplit || b.split).map(x => ({method: x.method, amount: +x.amount || 0})) : [{method: b?.payout, amount: +b?.paid || 0}];
+const bbSam = b => bbParts(b).find(x => SAM_PAYS.includes(x.method)) || null;   /* the app part Sam sends, if any */
+const bbPaidBy = b => b?.payout === 'Split' ? bbParts(b).map(x => `${cents(x.amount)} ${x.method}`).join(' + ') : (b?.payout || '');
 const payToLabel = p => p + (p === 'Cash App' ? ' $cashtag or phone' : p === 'PayPal' ? ' email or phone' : ' phone or email');                              // these need Sam to send the money
 const dqOf = (p, st) => p?.dqs && p.dqs[st] != null && p.dqs[st] !== '' ? +p.dqs[st] : 0;   /* desired qty at a store (no DQ set there = 0; never borrow another store's) */
 const PART_KINDS = ['Screen', 'Battery', 'Charging port', 'Rear camera', 'Camera lens', 'Flex cable', 'Back glass', 'Housing', 'Small part', 'Other'];
@@ -600,8 +604,8 @@ const DemoStore = {
     d.devices.unshift(device);
     const bbId = store + (d.bbSeq[store]++);
     const bb = {id: uid(), bbId, receiptNo: d.nextReceipt++, at: now(), store, by: emp.id, override: overrideBy?.id || null, deviceId: device.id, customerId: cust.id,
-      seller: b.seller, max: b.max, paid: b.paid, payout: b.payout, payoutTo: b.payoutTo || '', payoutStatus: SAM_PAYS.includes(b.payout) ? 'requested' : 'paid',
-      ...(b.payout === 'Trade-in credit' ? {creditLeft: b.paid, creditUsed: []} : {})};
+      seller: b.seller, max: b.max, paid: b.paid, payout: b.payout, payoutTo: b.payoutTo || '', payoutSplit: b.payout === 'Split' ? b.split : undefined, payoutStatus: bbSam(b) ? 'requested' : 'paid',
+      ...(b.payout === 'Trade-in credit' ? {creditLeft: b.paid, creditUsed: []} : b.payout === 'Split' && b.split.some(x => x.method === 'Trade-in credit') ? {creditLeft: b.split.filter(x => x.method === 'Trade-in credit').reduce((a, x) => a + +x.amount, 0), creditUsed: []} : {})};
     d.buybacks.unshift(bb); device.buybackId = bb.id; device.bbId = bbId;
     if (bb.payoutStatus === 'requested') this.notify(d, null, `Payout request ${bbId}: send ${cents(b.paid)} by ${b.payout} to ${b.payoutTo || 'seller'} (${b.seller.firstName} ${b.seller.lastName}) · ${device.model}`, {tab: 'closeout'}, 'owner');
     this.log(d, emp.id, store, 'Buyback', `#${device.stockNo} ${b.model} ${b.storage} ${b.carrier} · paid ${money(b.paid)} (max ${money(b.max)})` + (overrideBy ? ` · override by ${overrideBy.name}` : '') + (b.needs.length ? ' · to repair stock' : ''));
@@ -1148,7 +1152,7 @@ const DemoStore = {
     const parts = inv.flatMap(payParts);
     return {cashSales: sum(parts.filter(p => p.method === 'Cash'), p => p.amount), cardSales: sum(parts.filter(p => /^Square/.test(p.method)), p => p.amount),
       otherSales: sum(parts.filter(p => p.method !== 'Cash' && !/^Square/.test(p.method) && p.method !== 'Trade-in credit'), p => p.amount),
-      cashBuys: sum(d.buybacks.filter(b => same(b) && /^cash$/i.test((b.payout || '').trim())), b => b.paid) + sum(d.buybacks.filter(b => b.store === store && b.creditCashAt && dayKey(b.creditCashAt) === day), b => b.creditCash || 0)}; },
+      cashBuys: sum(d.buybacks.filter(same).flatMap(bbParts).filter(x => /^cash$/i.test((x.method || '').trim())), x => x.amount) + sum(d.buybacks.filter(b => b.store === store && b.creditCashAt && dayKey(b.creditCashAt) === day), b => b.creditCash || 0)}; },
   async registerDays(){ return (this.db().registers || []); },
   async registerToday(store){ const d = this.db(); const r = (d.registers || []).find(x => x.store === store && !x.closedAt); return r ? {id: r.id, day: r.day, ...this.regTotals(d, store, r.day)} : null; },
   async openRegister(emp, store, drawer, fund){ const d = this.db(); d.registers = d.registers || []; const day = dayKey(new Date());
@@ -3766,7 +3770,7 @@ async function regActivity(day, store = S.store){
   const profOf = i => { if (i.refundOf || isDepOnly(i)) return null; const cost = +i.partsCost || 0; return {p: Math.round(((+i.subtotal || 0) - depAdj(i) - cost) * 100) / 100, noCost: !cost && (i.lines || []).some(l => COSTED.includes(l.cat) && +l.price > 0)}; };
   const rows = [...iv.flatMap(i => payParts(i).map((p, pi) => ({at: i.at, prof: pi === 0 ? profOf(i) : null, what: `${i.refundOf ? 'Refund' : 'Invoice'} #${i.number}`, invId: i.id, who: i.by ? staffName(i.by) : '', method: p.method, note: p.note || '', amt: +p.amount || 0, kind: i.refundOf ? 'refund' : 'sale',
       cust: (ref.cust[i.customerId] || {}).name || '', tkt: (ref.tix[i.ticketId] || {}).number || null, items: items(i), split: payParts(i).length > 1 ? cents(i.total) + ' total, split' : ''}))),
-    ...bb.map(b => ({at: b.at, what: `Buyback ${b.store}${b.receiptNo}`, who: staffName(b.by), method: b.payout, amt: -(+b.paid || 0), kind: 'buyback', bb: b, cust: [b.seller?.firstName, b.seller?.lastName].filter(Boolean).join(' ') || b.sellerName || '', items: [b.model, b.storage].filter(Boolean).join(' ')}))].sort((a, b) => new Date(a.at) - new Date(b.at));
+    ...bb.flatMap(b => bbParts(b).map(pp => ({at: b.at, what: `Buyback ${b.store}${b.receiptNo}`, who: staffName(b.by), method: pp.method, amt: -(+pp.amount || 0), kind: 'buyback', bb: b, split: b.payout === 'Split' ? cents(b.paid) + ' total, split' : '', cust: [b.seller?.firstName, b.seller?.lastName].filter(Boolean).join(' ') || b.sellerName || '', items: [b.model, b.storage].filter(Boolean).join(' ')})))].sort((a, b) => new Date(a.at) - new Date(b.at));
   const mKey = m => /^square/i.test(m || '') ? 'Square (card)' : m || 'Other';
   const by = {}, nBy = {}; rows.forEach(r => { const k = mKey(r.method); by[k] = (by[k] || 0) + r.amt; nBy[k] = (nBy[k] || 0) + 1; });
   // discounts given: ▾ on a line (regular price → paid) and Discount lines
@@ -4170,7 +4174,7 @@ async function viewCloseout(el){
   const sum = (arr, f) => arr.reduce((a, x) => a + f(x), 0);
   const parts = inv.flatMap(payParts);
   const by = [...PAYMENTS, 'Trade-in credit'].map(p => [p, sum(parts.filter(x => x.method === p), x => x.amount)]);
-  const out = PAYOUTS.map(p => [p, sum(bbs.filter(b => b.payout === p), b => b.paid)]);
+  const out = PAYOUTS.map(p => [p, sum(bbs.flatMap(bbParts).filter(x => x.method === p), x => x.amount)]);
   const tradeCash = sum(bbsAll.filter(b => b.store === S.store && b.creditCashAt && new Date(b.creditCashAt) >= t0 && new Date(b.creditCashAt) < t1), b => b.creditCash || 0);
   if (tradeCash) out.push(['Trade-in credit given back in cash', tradeCash]);
   const cashIn = by.find(x => x[0] === 'Cash')[1], cashOut = out.find(x => x[0] === 'Cash')[1] + tradeCash;
@@ -5955,8 +5959,8 @@ function billOfSaleHTML(bb, dv, emp){
       <tr><td class="k">Device</td><td>${esc(dv.model)} ${esc(dv.storage || '')}${dv.color ? ' · ' + esc(dv.color) : ''}</td><td class="k">Carrier</td><td>${esc(dv.carrier || '')}</td></tr>
       <tr><td class="k">IMEI / serial</td><td>${esc(dv.imei)}</td><td class="k">Condition</td><td>${esc(grade)}${dv.battery ? ' · battery ' + dv.battery + '%' : ''}</td></tr>
       <tr><td class="k">Test results</td><td colspan="3">${fails.length ? 'Failed: ' + esc(fails.join('; ')) : 'Passed all counter tests'}</td></tr></table>
-    <h2>Payment</h2><table><tr><td class="k">Purchase price</td><td><b>${cents(bb.paid)}</b></td><td class="k">Paid by</td><td><b>${esc(bb.payout)}</b></td></tr>
-      ${SAM_PAYS.includes(bb.payout) ? `<tr><td class="k">${esc(bb.payout)} to</td><td colspan="3"><b>${esc(bb.payoutTo || bb.seller?.payoutTo || '____________________________')}</b>${bb.payoutTo || bb.seller?.payoutTo ? '' : ' (seller writes it in)'}</td></tr>` : ''}</table>
+    <h2>Payment</h2><table><tr><td class="k">Purchase price</td><td><b>${cents(bb.paid)}</b></td><td class="k">Paid by</td><td><b>${esc(bbPaidBy(bb))}</b></td></tr>
+      ${bbSam(bb) ? `<tr><td class="k">${esc(bbSam(bb).method)} to</td><td colspan="3"><b>${esc(bb.payoutTo || bb.seller?.payoutTo || '____________________________')}</b>${bb.payoutTo || bb.seller?.payoutTo ? '' : ' (seller writes it in)'}</td></tr>` : ''}</table>
     <div class="cert"><b>Seller's statement.</b> I certify that I am the legal owner of the device described above, that I am at least 18 years old, that the device is not stolen, lost, or reported as such, and that it is free of any lien or unpaid balance except as disclosed to the store in writing. I have removed my accounts and personal data, or I authorize Cellular Zone to erase them. I sell and transfer full ownership of this device to Cellular Zone for the price above, which I have received in full. I understand that the information I gave may be shared with law enforcement on request.</div>
     <div class="sig"><div class="line">Seller signature</div><div class="line">Date</div><div class="line">Store employee: ${esc(emp?.name || '')}</div><div class="line">Employee signature</div></div>`;
   return {css, body};
@@ -5965,7 +5969,7 @@ async function visitLoad(){ const devs = await Store.devices(); return Promise.a
 function billOfSaleMultiHTML(L, emp){
   const one = billOfSaleHTML(L[0].bb, L[0].dv, emp); const s = L[0].bb.seller; const us = d => d ? new Date(d + 'T12:00').toLocaleDateString('en-US') : '';
   const when = new Date(L[L.length - 1].bb.at); const tot = L.reduce((a, x) => a + (+x.bb.paid || 0), 0);
-  const pays = {}; L.forEach(x => { const k = x.bb.payout + (SAM_PAYS.includes(x.bb.payout) ? ' to ' + (x.bb.payoutTo || x.bb.seller?.payoutTo || '________') : ''); pays[k] = (pays[k] || 0) + (+x.bb.paid || 0); });
+  const pays = {}; L.forEach(x => { const k = bbPaidBy(x.bb) + (bbSam(x.bb) ? ' to ' + (x.bb.payoutTo || x.bb.seller?.payoutTo || '________') : ''); pays[k] = (pays[k] || 0) + (+x.bb.paid || 0); });
   const cert = one.body.slice(one.body.indexOf('<div class="cert">'));
   const body = `<div class="top"><div><h1>Bill of Sale · Device Purchase (${L.length} devices)</h1><div>Cellular Zone (Strictly Commerce LLC) · ${STORES[L[0].bb.store]} store</div></div>
     <div style="text-align:right"><b>Buybacks ${L.map(x => esc(x.bb.bbId || '')).join(', ')}</b><br>${when.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})} · ${when.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</div></div>
@@ -6020,7 +6024,7 @@ async function buybackRecordSheet(bbId, dvId){
         ${sect('Seller', row('Name', `<b>${esc([s.firstName, s.lastName].filter(Boolean).join(' '))}</b>`) + row('Phone', fmtPhone(s.phone || bb.phone || '')) + row('Email', esc(s.email || ''))
           + row('Address', esc([s.address, s.city, s.state, s.zip].filter(Boolean).join(', '))) + row('Date of birth', us(s.dob)) + row('Photo ID', esc([s.idType, s.idState, idShow].filter(Boolean).join(' · ')) + (s.idExp ? ` · exp ${us(s.idExp)}` : ''))
           + row('ID note', esc(bb.idNote || '')) + row('Heard about us', esc(heardLabel(s))))}
-        ${sect('Payment', row('Max buy', bb.max ? cents(bb.max) : '') + row('Paid', `<b>${cents(bb.paid)}</b>`) + row('Paid by', esc(bb.payout || '')) + row('Sent to', esc(bb.payoutTo || s.payoutTo || '')))}
+        ${sect('Payment', row('Max buy', bb.max ? cents(bb.max) : '') + row('Paid', `<b>${cents(bb.paid)}</b>`) + row('Paid by', esc(bbPaidBy(bb))) + row('Sent to', esc(bb.payoutTo || s.payoutTo || '')))}
         ${sect('IMEI check', ic.length ? ic.map(c => `<div class="small" style="border-bottom:1px solid var(--line);padding:5px 0"><b>${esc(c.service_name || '')}</b> · ${c.verdict === 'clean' ? '<span class="pill ok">Clean</span>' : c.verdict === 'bad' ? '<span class="pill bad">Problem</span>' : c.verdict === 'warn' ? '<span class="pill warn">Check</span>' : `<span class="pill">${esc(c.verdict || '')}</span>`} <span class="muted">${fmtDate(c.at)}</span>
             ${(c.flags || []).length ? `<div style="color:var(--bad)">${esc(c.flags.join(' · '))}</div>` : ''}${c.override_reason ? `<div style="color:var(--warn)">Overridden${c.override_by ? ' by ' + esc(staffName(c.override_by)) : ''}: ${esc(c.override_reason)}</div>` : ''}
             <details><summary class="muted" style="cursor:pointer">Full result</summary>${(c.lines || []).map(l => `<div>${l.k ? esc(l.k) + ': ' : ''}<span style="${l.tone === 'bad' ? 'color:var(--bad)' : l.tone === 'warn' ? 'color:var(--warn)' : ''}">${esc(l.v)}</span></div>`).join('')}</details></div>`).join('')
@@ -6037,10 +6041,10 @@ async function bosSheet(bbId, dvId){
   const [bb, devs] = await Promise.all([Store.buyback(bbId), Store.devices()]); const dv = devs.find(x => x.id === dvId);
   if (!bb || !dv) { toast('Bill of sale not found.'); return; }
   const emp = S.staff.find(e => e.id === bb.by); const h = billOfSaleHTML(bb, dv, emp);
-  const needTo = SAM_PAYS.includes(bb.payout) && !(bb.payoutTo || bb.seller?.payoutTo);
+  const needTo = !!bbSam(bb) && !(bb.payoutTo || bb.seller?.payoutTo);
   sheet(`<div class="row" style="justify-content:space-between"><h3>Bill of sale #${bb.receiptNo}</h3><button data-close>Close</button></div>
     <iframe title="Bill of sale preview" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px;background:#fff" srcdoc="${esc(`<!doctype html><html><head><meta charset=utf-8><style>${h.css}body{padding:24px}</style></head><body>${h.body}</body></html>`)}"></iframe>
-    ${needTo ? `<div class="banner warn small row" style="gap:8px;align-items:flex-end"><div class="field" style="margin:0;flex:1;min-width:200px"><label class="label" for="bos-to">${esc(payToLabel(bb.payout))} (not saved on this buy yet)</label><input id="bos-to" placeholder="Phone, email or $cashtag"></div><button id="bos-tosave">Save</button></div>` : ''}
+    ${needTo ? `<div class="banner warn small row" style="gap:8px;align-items:flex-end"><div class="field" style="margin:0;flex:1;min-width:200px"><label class="label" for="bos-to">${esc(payToLabel(bbSam(bb)?.method || bb.payout))} (not saved on this buy yet)</label><input id="bos-to" placeholder="Phone, email or $cashtag"></div><button id="bos-tosave">Save</button></div>` : ''}
     <div class="row"><button class="primary" id="bos-print">Print bill of sale</button><button id="bos-label">Print label</button></div>
     <p class="small muted" style="margin:0">Print two: one for the seller, one signed copy for the store file.</p>`,
   (L) => { L.querySelector('#bos-print').onclick = () => printHTML('Bill of sale ' + bb.receiptNo, h.body, h.css); L.querySelector('#bos-label').onclick = () => labelSheet(dv);
@@ -6246,7 +6250,7 @@ async function viewReports(el){
     const t3 = (title, f) => `<h3 style="margin:8px 0 0">${title}</h3>` + tbl([title.replace(/^By /, ''), '#Count', '$Paid', '$Avg', '%Of max'], grp(f).map(([k, r]) => `<tr>${td(esc(k))}${td(r.n, 1)}${td(cents(r.paid), 1)}${td(cents(r.paid / r.n), 1)}${td(rpPct(r.paid, r.max), 1)}</tr>`));
     const model = b => { const d = dv[b.deviceId]; return d ? [d.model, d.storage].filter(Boolean).join(' ') : ''; };
     body = `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">${kpi('Buybacks', bbs.length)}${kpi('Paid out', cents(sum(bbs, b => b.paid)))}${kpi('Avg paid vs max', rpPct(sum(bbs, b => b.paid), sum(bbs, b => b.max)), 'lower = better deals')}</div>
-      ${t3('By how they heard about us', b => heardLabel(b.seller))}${t3('By rep', b => staffName(b.by))}${t3('By payout', b => b.payout)}${t3('By model', model)}`;
+      ${t3('By how they heard about us', b => heardLabel(b.seller))}${t3('By rep', b => staffName(b.by))}${t3('By payout', b => b.payout === 'Split' ? 'Split' : b.payout)}${t3('By model', model)}`;
     csv = [['Date', 'Store', 'Receipt', 'Device', 'Paid', 'Max', 'Payout', 'Heard from', 'Rep'], ...bbs.map(b => [new Date(b.at).toLocaleString('en-US'), b.store, b.store + b.receiptNo, model(b), b.paid, b.max || '', b.payout, heardLabel(b.seller), staffName(b.by)])];
   }
 
@@ -6313,7 +6317,7 @@ async function viewBbLog(el){
       <td class="small">${esc(d?.carrier || '')}</td>
       <td class="small">${(l => l === 'Unlocked' ? '<span class="pill ok">Unlocked</span>' : l === 'Financed' ? '<span class="pill bad">Financed</span>' : l === 'Locked' || l === 'Locked / financed' ? `<span class="pill warn">${l}</span>` : '<span class="muted">—</span>')(lockOf(d?.carrier))}</td>
       <td class="r num"><b>${cents(b.paid)}</b>${d && +d.partsCost ? `<div class="small muted">+ ${cents(d.partsCost)} parts</div>` : ''}</td>
-      <td class="small">${esc(b.payout || '')}</td>
+      <td class="small">${esc(bbPaidBy(b))}</td>
       <td>${esc([s.firstName, s.lastName].filter(Boolean).join(' '))}<div class="small muted">${fmtPhone(s.phone || b.phone || '')}${s.email ? '<br>' + esc(s.email) : ''}${s.heardFrom ? '<br>Heard: ' + esc(heardLabel(s)) : ''}</div></td>
       <td class="small">${esc(b.by ? staffName(b.by) : '')}</td>
       <td>${stPill(d)}</td>
@@ -6457,10 +6461,11 @@ async function viewBuyback(el){
         <h2>4 · Pay</h2>
         <div class="grid g2">
           <div class="field"><label class="label" for="f-paid">Paying the seller</label><input id="f-paid" data-b="paid" inputmode="decimal" placeholder="${max}" value="${esc(B.paid)}"></div>
-          <div class="field"><label class="label" for="f-pay">Pay the seller by</label><select id="f-pay" data-b="payout">${PAYOUTS.map(x => `<option ${B.payout === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+          <div class="field"><label class="label" for="f-pay">Pay the seller by</label><select id="f-pay" data-b="payout">${PAYOUTS.map(x => `<option ${B.payout === x ? 'selected' : ''}>${x}</option>`).join('')}<option value="Split" ${B.payout === 'Split' ? 'selected' : ''}>Split payment (two ways)</option></select></div>
         </div>
-        <div class="field" id="f-to-f" ${SAM_PAYS.includes(B.payout) ? '' : 'hidden'}><label class="label" for="f-to">${esc(payToLabel(B.payout))}</label><input id="f-to" data-b="payoutTo" value="${esc(B.payoutTo || '')}" placeholder="$mariag or 210-555-0142"></div>
-        <div class="banner acc small" id="f-to-note" ${SAM_PAYS.includes(B.payout) ? '' : 'hidden'}>Completing the buy sends Sam a payout request with the buyback ID. The seller waits until Sam sends it.</div>
+        <div id="f-split" class="stack" style="gap:6px" ${B.payout === 'Split' ? '' : 'hidden'}></div>
+        <div class="field" id="f-to-f" ${bbSam(B) ? '' : 'hidden'}><label class="label" for="f-to">${esc(payToLabel(bbSam(B)?.method || B.payout))}</label><input id="f-to" data-b="payoutTo" value="${esc(B.payoutTo || '')}" placeholder="$mariag or 210-555-0142"></div>
+        <div class="banner acc small" id="f-to-note" ${bbSam(B) ? '' : 'hidden'}>Completing the buy sends Sam a payout request with the buyback ID. The seller waits until Sam sends it.</div>
         <div class="field"><label class="label" for="f-notes">Notes</label><input id="f-notes" data-b="notes" value="${esc(B.notes)}" placeholder="Small scratch on frame, seller wiped it in store"></div>
         ${(() => { const hot = HOT_STOCK.includes(String(B.model || '').toUpperCase()), sug = isLockedCarrier(B.carrier) ? 'wholesale' : needs.length ? 'repair' : 'inv';
           return `<span class="label" style="margin-top:4px">Where does it go? <span style="color:var(--bad)">required</span></span>
@@ -6538,7 +6543,23 @@ async function viewBuyback(el){
     $('#f-warn').innerHTML = v > max ? `<div class="banner warn small">${money(v)} is ${money(v - max)} over max buy. A manager PIN will be needed.</div>` : (row.atlas && v > row.atlas ? `<div class="banner warn small">Paying more than Atlas pays (${money(row.atlas)}). Only do this if it will sell in store or on Swappa.</div>` : ''); };
   $('#f-paid').addEventListener('input', warn); warn();
   el.querySelectorAll('[data-bdest]').forEach(b => b.onclick = () => { B.dest = b.dataset.bdest; el.querySelectorAll('[data-bdest]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (/Pick where/.test($('#f-err').textContent)) $('#f-err').textContent = ''; });
-  $('#f-pay').addEventListener('change', () => { const on = SAM_PAYS.includes(B.payout); $('#f-to-f').hidden = !on; $('#f-to-note').hidden = !on; $('#f-to-f .label').textContent = payToLabel(B.payout); });
+  const payUI = () => { const on = !!bbSam(B); $('#f-to-f').hidden = !on; $('#f-to-note').hidden = !on; $('#f-to-f .label').textContent = payToLabel(bbSam(B)?.method || B.payout); };
+  /* split payout: two (or more) ways to pay that add up to what we're paying */
+  const drawSplit = () => { const box = $('#f-split'); box.hidden = B.payout !== 'Split'; if (box.hidden) return;
+    if (!Array.isArray(B.split) || !B.split.length) B.split = [{method: 'Cash', amount: ''}, {method: 'Apple Pay', amount: ''}];
+    const tot = parseFloat(B.paid) || 0, got = B.split.reduce((a, x) => a + (parseFloat(x.amount) || 0), 0), left = Math.round((tot - got) * 100) / 100;
+    box.innerHTML = `<span class="label">Split the ${tot ? cents(tot) : 'payment'}</span>${B.split.map((x, i) => `<div class="row" style="gap:8px"><select data-spm="${i}" style="flex:1">${PAYOUTS.map(m => `<option ${x.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select>
+      <input data-spa="${i}" inputmode="decimal" placeholder="0.00" value="${esc(x.amount)}" style="width:120px;text-align:right">${B.split.length > 2 ? `<button type="button" data-spx="${i}" style="min-height:40px">✕</button>` : ''}</div>`).join('')}
+      <div class="row" style="justify-content:space-between"><button type="button" id="f-spadd" style="min-height:34px">+ Add another way</button><span class="small ${Math.abs(left) < 0.005 ? '' : 'bad'}" id="f-spleft" style="${Math.abs(left) < 0.005 ? 'color:var(--ok)' : 'color:var(--bad)'}">${!tot ? 'Enter what you are paying first' : Math.abs(left) < 0.005 ? '✓ adds up' : left > 0 ? cents(left) + ' left to split' : cents(-left) + ' too much'}</span></div>`;
+    box.querySelectorAll('[data-spm]').forEach(sel => sel.onchange = () => { B.split[+sel.dataset.spm].method = sel.value; drawSplit(); payUI(); });
+    box.querySelectorAll('[data-spa]').forEach(inp => { inp.oninput = () => { B.split[+inp.dataset.spa].amount = inp.value; const t = parseFloat(B.paid) || 0, g = B.split.reduce((a, x) => a + (parseFloat(x.amount) || 0), 0), l = Math.round((t - g) * 100) / 100, el = $('#f-spleft');
+        el.textContent = !t ? 'Enter what you are paying first' : Math.abs(l) < 0.005 ? '✓ adds up' : l > 0 ? cents(l) + ' left to split' : cents(-l) + ' too much'; el.style.color = Math.abs(l) < 0.005 && t ? 'var(--ok)' : 'var(--bad)'; };
+      inp.onfocus = () => { const i = +inp.dataset.spa; if (!inp.value && i === B.split.length - 1) { const t = parseFloat(B.paid) || 0, g = B.split.reduce((a, x, j) => j === i ? a : a + (parseFloat(x.amount) || 0), 0); if (t - g > 0) { inp.value = (Math.round((t - g) * 100) / 100).toFixed(2); inp.oninput(); } } }; });
+    box.querySelectorAll('[data-spx]').forEach(b => b.onclick = () => { B.split.splice(+b.dataset.spx, 1); drawSplit(); payUI(); });
+    $('#f-spadd').onclick = () => { B.split.push({method: 'Cash', amount: ''}); drawSplit(); }; };
+  drawSplit();
+  $('#f-pay').addEventListener('change', () => { drawSplit(); payUI(); });
+  $('#f-paid').addEventListener('input', () => { if (B.payout === 'Split') { const el = $('#f-spleft'); if (el) { const t = parseFloat(B.paid) || 0, g = B.split.reduce((a, x) => a + (parseFloat(x.amount) || 0), 0), l = Math.round((t - g) * 100) / 100; el.textContent = !t ? 'Enter what you are paying first' : Math.abs(l) < 0.005 ? '✓ adds up' : l > 0 ? cents(l) + ' left to split' : cents(-l) + ' too much'; el.style.color = Math.abs(l) < 0.005 && t ? 'var(--ok)' : 'var(--bad)'; } } });
   form.onsubmit = async e => {
     e.preventDefault();
     if (B.saving) return;   /* Nov 28: a double submit saved one phone twice (#50373/#50374) */
@@ -6558,7 +6579,11 @@ async function viewBuyback(el){
       : !(paid > 0) ? 'Enter what you are paying the seller.'
       : !['inv', 'repair', 'wholesale'].includes(B.dest) ? 'Pick where the device goes: Inventory, Repair stock or Wholesale.'
       : B.checks.lock !== 'pass' || B.checks.imei !== 'pass' ? 'The "iCloud / Google account removed" and "IMEI blacklist check clean" tests must be Pass to buy. Carrier locked or financed is not a fail: mark them Pass and send it to Wholesale.'
-      : SAM_PAYS.includes(B.payout) && !(B.payoutTo || '').trim() ? `Enter where to send the ${B.payout} payment.` : '';
+      : B.payout === 'Split' && ((B.split || []).length < 2 || B.split.some(x => !(parseFloat(x.amount) > 0))) ? 'Split payment: enter an amount for each way to pay (at least two).'
+      : B.payout === 'Split' && Math.abs(B.split.reduce((a, x) => a + (parseFloat(x.amount) || 0), 0) - paid) > 0.009 ? `Split payment: the amounts must add up to ${cents(paid)}.`
+      : B.payout === 'Split' && B.split.filter(x => SAM_PAYS.includes(x.method)).length > 1 ? 'Split payment: only one app payment (Apple Pay, Cash App, Zelle or PayPal) per buy.'
+      : B.payout === 'Split' && new Set(B.split.map(x => x.method)).size < B.split.length ? 'Split payment: use each way to pay once.'
+      : bbSam(B) && !(B.payoutTo || '').trim() ? `Enter where to send the ${bbSam(B).method} payment.` : '';
     const ic = B.ic && B.ic.imei === normImei(B.imei) ? B.ic : null;
     const icErr = err ? '' : !needsIC(B.model) && (!ic || ic.err) ? '' : !ic || ic.busy ? 'Run the IMEI check in step 1 first (tap Check IMEI).'
       : ic.over ? '' : ic.err ? 'The IMEI check did not finish. Tap Check IMEI again, or Buy anyway with a reason.'
@@ -6570,7 +6595,7 @@ async function viewBuyback(el){
     /* Nov 24: a server refusal used to vanish (the button just did nothing): show it */
     const fbtn = form.querySelector('[type=submit]'); if (fbtn) fbtn.disabled = true; B.saving = true;
     let r; try { r = await Store.recordBuyback(S.user, S.store, {model: B.model, storage: B.storage, carrier: realCarrier(B), cond: B.cond, color: B.color.trim(), imei: B.imei.trim(),
-      battery: B.battery === '' ? null : +B.battery, checklist: {...B.checks, ...(+B.appraisal?.retail > 0 ? {sheetPrice: +B.appraisal.retail} : {})}, sheetPrice: +B.appraisal?.retail > 0 ? +B.appraisal.retail : null, needs, paid, max, payout: B.payout, payoutTo: (B.payoutTo || '').trim(), notes: [B.notes.trim(), icNote].filter(Boolean).join(' · '),
+      battery: B.battery === '' ? null : +B.battery, checklist: {...B.checks, ...(+B.appraisal?.retail > 0 ? {sheetPrice: +B.appraisal.retail} : {})}, sheetPrice: +B.appraisal?.retail > 0 ? +B.appraisal.retail : null, needs, paid, max, payout: B.payout, ...(B.payout === 'Split' ? {split: B.split.map(x => ({method: x.method, amount: Math.round(parseFloat(x.amount) * 100) / 100}))} : {}), payoutTo: (B.payoutTo || '').trim(), notes: [B.notes.trim(), icNote].filter(Boolean).join(' · '),
       seller: {...sl, phone: ph, email: (sl.email || '').trim().toLowerCase(), firstName: sl.firstName.trim(), lastName: sl.lastName.trim(), state: sl.state.toUpperCase()}}, override); }
     catch (x) { B.saving = false; if (fbtn) fbtn.disabled = false; $('#f-err').textContent = 'Not saved: ' + x.message; $('#f-err').scrollIntoView({block: 'center'}); toast(x.message); return; }
     B.saving = false; if (fbtn) fbtn.disabled = false;
@@ -6587,7 +6612,7 @@ async function viewBuyback(el){
 async function viewBuybackDone(el){
   const dv = (await Store.devices()).find(x => x.id === S.bbDone.deviceId);
   const bb = await Store.buyback(S.bbDone.buybackId);
-  const slack = bb && SAM_PAYS.includes(bb.payout) ? (S.bbDone.slack = S.bbDone.slack || Store.payoutAlert(bb.id)) : null;
+  const slack = bb && bbSam(bb) ? (S.bbDone.slack = S.bbDone.slack || Store.payoutAlert(bb.id)) : null;
   if (slack) slack.then(() => { const n = $('#bd-slack'); if (n) n.textContent = 'Sam got it on Slack.'; }).catch(e => { const n = $('#bd-slack'); if (n) n.innerHTML = `<b>Slack alert didn't go through</b> (${esc(e.message)}). Text Sam the buy ID, amount and where to send it.`; });
   const where = dv.status === 'repair' ? `repair stock (needs ${dv.needs.join(', ')})` : dv.status === 'testing' ? 'inventory as <b>Pending</b>' : esc(STATUS_LABEL[dv.status]);
   const hot = HOT_STOCK.includes(dv.model.toUpperCase());
@@ -6596,9 +6621,9 @@ async function viewBuybackDone(el){
     <span class="pill ok" style="align-self:flex-start">Buy complete</span>
     <h2>${esc(bb?.bbId || '')} · ${esc(dv.model)} ${esc(dv.storage)} · ${cents(dv.cost)}</h2>
     <div class="small muted">Stock #${dv.stockNo} · receipt #${bb?.receiptNo}</div>
-    ${bb && SAM_PAYS.includes(bb.payout) ? `<div class="banner warn" id="bd-pay">Payout request: ${cents(bb.paid)} by ${esc(bb.payout)} to <b>${esc(bb.payoutTo || bb.seller?.payoutTo || '?')}</b>. <span id="bd-slack">Sending it to Sam on Slack…</span> Tell the seller it's on the way.</div>` : ''}
+    ${bb && bbSam(bb) ? `<div class="banner warn" id="bd-pay">Payout request: ${cents(bbSam(bb).amount)} by ${esc(bbSam(bb).method)}${bb.payout === 'Split' ? ` (split: ${esc(bbPaidBy(bb))})` : ''} to <b>${esc(bb.payoutTo || bb.seller?.payoutTo || '?')}</b>. <span id="bd-slack">Sending it to Sam on Slack…</span> Tell the seller it's on the way.</div>` : ''}
     <p style="margin:0">Added to ${STORES[dv.store]} ${where}.</p>
-    ${bb?.payout === 'Trade-in credit' ? (bb.creditLeft > 0 ? `<div class="banner ok stack" style="gap:8px"><span><b>${cents(bb.creditLeft)} trade-in credit</b> is on file for ${esc([bb.seller?.firstName, bb.seller?.lastName].filter(Boolean).join(' ') || 'the seller')}. No cash leaves the buyback fund unless they take some back.</span>
+    ${bb?.payout === 'Trade-in credit' || bbParts(bb || {}).some(x => x.method === 'Trade-in credit') ? (bb.creditLeft > 0 ? `<div class="banner ok stack" style="gap:8px"><span><b>${cents(bb.creditLeft)} trade-in credit</b> is on file for ${esc([bb.seller?.firstName, bb.seller?.lastName].filter(Boolean).join(' ') || 'the seller')}. No cash leaves the buyback fund unless they take some back.</span>
       <div class="row" style="gap:8px"><button class="primary" id="d-trade">Use it now: ring up their purchase</button><button id="d-tcash">They want cash instead</button></div></div>`
       : `<div class="banner small">Trade-in credit used${bb.creditCash ? ` · ${cents(bb.creditCash)} given back in cash` : ''}.</div>`) : ''}
     <div class="stack" style="gap:8px">
@@ -8192,7 +8217,7 @@ async function viewOwnerDash(el){
     const wc = P.waitCust.filter(t => daysOld(t.updatedAt) >= 3); if (wc.length) flag('warn', st, `${wc.length} customer${wc.length === 1 ? '' : 's'} not picked up / not answered in 3+ days`, 'tickets');
     const stale = P.open.filter(t => ['new', 'progress'].includes(t.status) && daysOld(t.updatedAt) >= 3); if (stale.length) flag('warn', st, `${stale.length} ticket${stale.length === 1 ? '' : 's'} untouched 3+ days`, 'tickets');
   });
-  bbAll.filter(b => b.payoutStatus === 'requested').forEach(b => flag('bad', b.store, `Payout to send: ${b.bbId} ${cents(b.paid)} by ${b.payout}`, 'closeout'));
+  bbAll.filter(b => b.payoutStatus === 'requested').forEach(b => flag('bad', b.store, `Payout to send: ${b.bbId} ${cents(bbSam(b)?.amount ?? b.paid)} by ${bbSam(b)?.method || b.payout}`, 'closeout'));
   trs.filter(t => t.status === 'transit' && daysOld(t.at) >= 2).forEach(t => flag('warn', t.from, `Transfer T${t.number} ${t.from} → ${t.to} in transit ${daysOld(t.at)} days`, 'transfers'));
   invs.filter(i => isToday(i.at)).forEach(i => (i.lines || []).forEach(l => { if (l.deviceId && dv[l.deviceId]) { const d = dv[l.deviceId], c = (+d.cost || 0) + (+d.partsCost || 0); if ((+l.price || 0) < c) flag('bad', i.store, `#${d.stockNo} ${d.model} sold for ${cents(l.price)}, below its ${cents(c)} cost (invoice #${i.number})`, 'invoices'); } }));
   { const by = {}; devs.filter(d => d.imei && !['sold', 'atlas'].includes(d.status)).forEach(d => (by[d.imei] = by[d.imei] || []).push(d));
