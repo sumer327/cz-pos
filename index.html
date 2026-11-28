@@ -287,7 +287,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795888918";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795896803";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -6541,6 +6541,7 @@ async function viewBuyback(el){
   $('#f-pay').addEventListener('change', () => { const on = SAM_PAYS.includes(B.payout); $('#f-to-f').hidden = !on; $('#f-to-note').hidden = !on; $('#f-to-f .label').textContent = payToLabel(B.payout); });
   form.onsubmit = async e => {
     e.preventDefault();
+    if (B.saving) return;   /* Nov 28: a double submit saved one phone twice (#50373/#50374) */
     const sl = B.seller, paid = parseFloat(B.paid), ph = sl.phone.replace(/\D/g, '');
     const age = sl.dob ? (Date.now() - new Date(sl.dob)) / 31557600000 : 0;
     const err = answered < CHECKS.length ? `Finish the test: ${CHECKS.length - answered} item${CHECKS.length - answered === 1 ? '' : 's'} left.`
@@ -6567,12 +6568,12 @@ async function viewBuyback(el){
     let override = null;
     if (paid > max) { override = await askPin(`Manager approval: paying ${money(paid)} (max ${money(max)})`, 2); if (!override) return; }
     /* Nov 24: a server refusal used to vanish (the button just did nothing): show it */
-    const fbtn = form.querySelector('[type=submit]'); if (fbtn) fbtn.disabled = true;
+    const fbtn = form.querySelector('[type=submit]'); if (fbtn) fbtn.disabled = true; B.saving = true;
     let r; try { r = await Store.recordBuyback(S.user, S.store, {model: B.model, storage: B.storage, carrier: realCarrier(B), cond: B.cond, color: B.color.trim(), imei: B.imei.trim(),
       battery: B.battery === '' ? null : +B.battery, checklist: {...B.checks, ...(+B.appraisal?.retail > 0 ? {sheetPrice: +B.appraisal.retail} : {})}, sheetPrice: +B.appraisal?.retail > 0 ? +B.appraisal.retail : null, needs, paid, max, payout: B.payout, payoutTo: (B.payoutTo || '').trim(), notes: [B.notes.trim(), icNote].filter(Boolean).join(' · '),
       seller: {...sl, phone: ph, email: (sl.email || '').trim().toLowerCase(), firstName: sl.firstName.trim(), lastName: sl.lastName.trim(), state: sl.state.toUpperCase()}}, override); }
-    catch (x) { if (fbtn) fbtn.disabled = false; $('#f-err').textContent = 'Not saved: ' + x.message; $('#f-err').scrollIntoView({block: 'center'}); toast(x.message); return; }
-    if (fbtn) fbtn.disabled = false;
+    catch (x) { B.saving = false; if (fbtn) fbtn.disabled = false; $('#f-err').textContent = 'Not saved: ' + x.message; $('#f-err').scrollIntoView({block: 'center'}); toast(x.message); return; }
+    B.saving = false; if (fbtn) fbtn.disabled = false;
     /* the rep must pick where it goes before Complete buy: Inventory (hot stock or to list), Repair stock or Wholesale. No more Pending. */
     { const sp = +B.appraisal?.retail > 0 ? +B.appraisal.retail : null; const dest = B.dest === 'inv' ? (HOT_STOCK.includes(String(B.model || '').toUpperCase()) ? 'hot' : 'tolist') : B.dest;
       const patch = {...(r.device.status !== dest ? {status: dest} : {}), ...(sp && !(+r.device.listPrice > 0) ? {listPrice: sp} : {})};
