@@ -287,7 +287,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795885999";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795888918";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -2530,7 +2530,7 @@ async function viewTicket(el){
         ${t.status !== 'resolved' ? `<div class="row"><button id="t-order">+ Special order a part</button><button id="t-rma" title="Put a part from this ticket in the RMA bin: a special-order part that won't be used, or an old part we installed before that's still under Sentrix warranty">+ Add to RMA</button><button id="t-refurb" title="Put a screen from this ticket in the refurb bin">+ Add to refurb</button></div>
           <details><summary class="small muted" style="cursor:pointer">Pull a part without a charge (warranty, rework, or a part damaged during the repair)</summary>
           <div class="row" style="margin-top:8px;align-items:flex-start">${partPickHTML('t-part', 'Type the part, e.g. 13 pro screen')}<button id="t-usepart">Use part</button></div></details>` : `<div class="row"><button id="t-rma" title="Put a part from this ticket in the RMA bin: a special-order part that won't be used, or an old part we installed before that's still under Sentrix warranty">+ Add to RMA</button><button id="t-refurb" title="Put a screen from this ticket in the refurb bin">+ Add to refurb</button></div>`}
-        ${myOrders.length ? `<div class="stack" style="gap:6px"><span class="label">Special orders</span>${myOrders.map(o => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(o.name)}${o.cost ? ` <span class="small muted">· ${cents(o.cost)}</span>` : ''}${o.rush ? ' <span class="pill bad">rush</span>' : ''}</span><span class="row" style="gap:6px"><span class="pill ${o.status === 'received' ? 'ok' : o.status === 'ordered' ? 'acc' : 'warn'}">${poSt(o)}${o.ref ? ' · ' + esc(o.ref) : ''}</span>${rmaOrd.has(o.id) ? ' <span class="pill warn">in RMA</span>' : ''}${poEditBtns(o)}</span></div>`).join('')}</div>` : ''}
+        ${myOrders.length ? `<div class="stack" style="gap:6px"><span class="label">Special orders</span>${myOrders.map(o => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(poOrdTitle(o))}${o.cost ? ` <span class="small muted">· ${cents(o.cost)}</span>` : ''}${o.rush ? ' <span class="pill bad">rush</span>' : ''}</span><span class="row" style="gap:6px"><span class="pill ${o.status === 'received' ? 'ok' : o.status === 'ordered' ? 'acc' : 'warn'}">${poSt(o)}${o.ref ? ' · ' + esc(o.ref) : ''}</span>${rmaOrd.has(o.id) ? ' <span class="pill warn">in RMA</span>' : ''}${poEditBtns(o)}</span></div>`).join('')}</div>` : ''}
         ${myRf.length ? `<div class="stack" style="gap:6px"><span class="label">Sent to refurb</span>${myRf.map(x => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(x.model)} <span class="small muted">· ${esc(x.reason || '')} · ${fmtDate(x.at)}</span></span><span class="row" style="gap:6px"><span class="pill ${x.status === 'held' ? 'warn' : 'ok'}">${x.status === 'held' ? 'in bin' : 'shipped'}</span><button data-rflo="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px">Label</button></span></div>`).join('')}</div>` : ''}
         ${myRma.length ? `<div class="stack" style="gap:6px"><span class="label">Sent to RMA</span>${myRma.map(x => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(x.name)} <span class="small muted">· ${esc(x.reason || '')} · ${fmtDate(x.at)}</span></span><span class="row" style="gap:6px"><span class="pill ${x.status === 'held' ? 'warn' : 'ok'}">${x.status === 'held' ? 'in RMA bin' : 'shipped'}</span><button data-rmlo="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button></span></div>`).join('')}</div>` : ''}
       </div>
@@ -7628,7 +7628,7 @@ function viewSpecialOrders(box, reqs, re){
   const st = S.store, mine = reqs.filter(r => r.store === st && r.source === 'link');
   const wait = mine.filter(r => r.status === 'needed'), coming = mine.filter(r => r.status === 'ordered'),
     got = mine.filter(r => r.status === 'received' && (Date.now() - new Date(r.receivedAt || r.createdAt)) < 45 * 864e5);
-  const row = r => `<tr><td><b>${esc(r.name)}</b>${r.qty > 1 ? ' ×' + r.qty : ''}${r.rush ? ' <span class="pill bad">rush</span>' : ''}
+  const row = r => `<tr><td><b>${esc(poOrdTitle(r))}</b>${r.qty > 1 ? ' ×' + r.qty : ''}${r.rush ? ' <span class="pill bad">rush</span>' : ''}
       <div class="small muted">${r.forType === 'ticket' && r.forId ? `<a data-sotk="${r.forId}" style="color:var(--accent);cursor:pointer">${esc(r.forLabel || 'Ticket')}</a>` : esc(r.forLabel || 'Shelf stock')} · asked ${fmtDate(r.createdAt)} by ${esc(staffName(r.by))}${r.orderedAt ? ' · ordered ' + fmtDate(r.orderedAt) : ''}${r.receivedAt ? ' · arrived ' + fmtDate(r.receivedAt) : ''}</div></td>
     <td class="small">${r.ref ? esc(r.ref) : ''}</td><td class="r num">${r.cost ? cents(r.cost) : '—'}</td><td class="r" style="white-space:nowrap">${poEditBtns(r)}</td></tr>`;
   const tbl = (title, list, empty, open = true) => `<div class="panel stack"><details ${open ? 'open' : ''}><summary style="cursor:pointer"><b>${title}</b> <span class="muted small">(${list.length})</span></summary>
@@ -7645,6 +7645,31 @@ function viewSpecialOrders(box, reqs, re){
   box.querySelectorAll('[data-sotk]').forEach(a => a.onclick = () => go('ticket', {ticketId: a.dataset.sotk}));
   wirePoEdit(box, reqs, {forType: 'stock', store: st}, re);
 }
+/* Nov 28 (Josh): special-order lines showed what staff typed ("samsung zfold 5"), not the part. Show the MobileSentrix product title
+   (from the cart run, or read off the product link) with who it's for underneath. */
+const SX_CAPS = {oled: 'OLED', lcd: 'LCD', iphone: 'iPhone', ipad: 'iPad', ipod: 'iPod', imac: 'iMac', macbook: 'MacBook', us: 'US', oem: 'OEM', usb: 'USB', hdmi: 'HDMI', ps5: 'PS5', ps4: 'PS4', fe: 'FE', se: 'SE', w: 'w/', 'with': 'with', 'for': 'for', 'to': 'to', and: 'and', 'of': 'of'};
+const sxNice = t => String(t || '').split(/\s+/).filter(Boolean).map((w, i) => { const k = w.toLowerCase();
+  if (SX_CAPS[k] && (i || !['with', 'for', 'to', 'and', 'of'].includes(k))) return SX_CAPS[k];
+  if (/^\d+g$/i.test(w)) return w.toUpperCase(); if (/^[a-z]+\d+[a-z0-9]*$/i.test(w) && /\d/.test(w) && w.length <= 6) return w.toUpperCase();
+  return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+const sxSlugTitle = url => { const m = String(url || '').match(/mobilesentrix\.com\/([^/?#]+)/i); return m ? sxNice(decodeURIComponent(m[1]).replace(/-/g, ' ')) : ''; };
+const poLineTitle = l => l.sxTitle ? sxNice(l.sxTitle) : (l.requestIds?.length && sxSlugTitle(l.url)) || l.name;
+const poOrdTitle = o => (o.source !== 'link' && sxSlugTitle(o.url)) || o.name;
+/* A special-order link can be a part we already stock (same Sentrix SKU, or same model + kind). */
+const SX_KIND = [['Back glass', /back glass/], ['Battery', /\bbattery\b/], ['Charging port', /charging port(?! flex)|charging port$/], ['Rear camera', /\b(back|rear) camera\b/], ['Camera lens', /camera lens/], ['Housing', /\bhousing\b/], ['Screen', /\b(oled|lcd|screen|display|digitizer|incell)\b/]];
+const sxModelOf = t => { const w = String(t || '').toLowerCase().replace(/[()\/,:]+/g, ' ').replace(/\bgalaxy\s+/g, '').split(/\s+/).filter(Boolean);
+  const bi = w.findIndex(x => /^(iphone|ipad|pixel|moto|s\d+|a\d+|z|note\d*)$/.test(x)); if (bi < 0) return '';
+  const out = [w[bi]]; for (let i = bi + 1; i < w.length; i++) { const x = w[i]; if (/^(\d+[a-z]?|pro|max|plus|mini|ultra|fe|air|se|fold|flip|e|lite|edge|xl|xr|xs)$/.test(x) && !/^\d+g$/.test(x)) out.push(x); else break; }
+  return out.join(' '); };
+function sxStocked(parts, title, sku){
+  if (sku) { const p = parts.find(x => (x.sentrix_pid || x.sentrixPid) === sku || (x.skus || []).includes(sku)); if (p) return [p]; }
+  const t = String(title || '').toLowerCase(), model = sxModelOf(t); if (!model) return [];
+  const kind = (SX_KIND.find(([, re]) => re.test(t)) || [])[0]; if (!kind || /flex|cable|antenna|bracket|adhesive/.test(t) && kind !== 'Charging port') return [];
+  let hits = parts.filter(p => p.kind === kind && sxModelOf(p.name) === model);
+  if (kind === 'Screen' && hits.length > 1) { const ol = /\b(oled|xo7|soft|hard)\b/.test(t), lc = /\b(lcd|incell|aq7)\b/.test(t);
+    const f = hits.filter(p => ol ? /oled|xo7/i.test(p.name) : lc ? /lcd|incell|aq7/i.test(p.name) : true); if (f.length) hits = f; }
+  return hits; }
+const sxOne = (parts, title, sku) => { const h = sxStocked(parts, title, sku); return h.length === 1 ? h[0] : null; };   /* only a sure match (one part: not several back-glass colors) */
 function viewOrders(box, parts, reqs, pos, re){
   const st = S.store; const sug = suggestOrder(st, parts, reqs, pos);   /* this store only: switch stores at the top to see another */
   const PO_LABEL = {draft: 'Waiting for Josh', placed: 'Placed', partial: 'Partly received', received: 'Received'};
@@ -7664,8 +7689,9 @@ function viewOrders(box, parts, reqs, pos, re){
           : 'Draft made by hand: add it to MobileSentrix by hand, or delete it and let the Mon/Thu run order it.'}</div>`; })() : ''}
       ${['placed','partial'].includes(p.status) && p.store === S.store ? '<p class="small muted" style="margin:0">Check each part off as you unpack it. Stocked parts go straight onto the shelf count and the part cost updates to what we paid. Anything missing or broken, leave it unchecked and tell a manager.</p>' : ''}
       <details ${["placed","partial"].includes(p.status) && p.store === S.store ? "open" : ""}><summary class="small" style="cursor:pointer">${p.lines.length} part${p.lines.length === 1 ? "" : "s"}${p.lines.some(l => l.requestIds?.length) ? " · includes special orders" : ""}</summary><div class="tbl" style="margin-top:6px"><table><tbody>${p.lines.map((l, i) => { const pt = l.partId && parts.find(x => x.id === l.partId); const rec = +l.received || 0; const open = ['placed','partial'].includes(p.status) && p.store === S.store && rec < l.qty;
-        return `<tr><td>${esc(l.name)}${l.requestIds?.length ? ' <span class="pill acc">special</span>' : ''}<div class="small muted">${pt ? '→ ' + esc(pt.name) + ` (${pt.qty?.[p.store] ?? 0} on shelf)` : l.productId ? 'Accessory (AmpSentrix): adds to the accessory count' : 'Not a stocked part (supplies)'}${p.status === 'draft' && l.why ? ' · ' + esc(l.why) : ''}${l.cost ? ' · ' + cents(l.cost) + ' each' : ''}${p.status === 'draft' && p.cartStatus === 'ready' ? (l.inCart ? `<div style="color:var(--ok)">✓ on the list${l.sxTitle ? ': ' + esc(l.sxTitle) : ''}${l.sxPrice ? ' · ' + cents(l.sxPrice) : ''}</div>` : `<div style="color:var(--bad)">Not on the list${l.cartWhy ? ': ' + esc(l.cartWhy) : ''}. Josh decides / adds it by hand.</div>`) : ''}</div>
-          ${open && !rec ? `<select data-plink="${p.id}:${i}" aria-label="Stocked part for ${esc(l.name)}" style="min-height:30px;margin-top:4px;max-width:320px"><option value="">Not a stocked part</option>${parts.map(x => `<option value="${x.id}" ${x.id === l.partId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</td><td class="r num">${rec}/${l.qty}</td>
+        const fo = l.requestIds?.length ? (l.forLabel || l.requestIds.map(id => reqs.find(r => r.id === id)?.forLabel).filter(Boolean).join(', ') || 'shelf stock') : ''; const sg = !l.partId && l.requestIds?.length && open && !rec ? sxOne(parts, poLineTitle(l), l.pid) : null;
+        return `<tr><td>${esc(poLineTitle(l))}${l.requestIds?.length ? ' <span class="pill acc">special</span>' : ''}${fo ? `<div class="small"><b>for ${esc(fo)}</b>${l.asked && poLineTitle(l) !== l.asked ? ` <span class="muted">· asked for "${esc(l.asked)}"</span>` : ''}</div>` : ''}${sg ? `<div class="small" style="color:var(--accent)">We stock this: <b>${esc(sg.name)}</b> (${sg.qty?.[p.store] ?? 0} on shelf). It goes on the shelf when received.</div>` : ''}<div class="small muted">${pt ? '→ ' + esc(pt.name) + ` (${pt.qty?.[p.store] ?? 0} on shelf)` : l.productId ? 'Accessory (AmpSentrix): adds to the accessory count' : 'Not a stocked part (supplies)'}${p.status === 'draft' && l.why ? ' · ' + esc(l.why) : ''}${l.cost ? ' · ' + cents(l.cost) + ' each' : ''}${p.status === 'draft' && p.cartStatus === 'ready' ? (l.inCart ? `<div style="color:var(--ok)">✓ on the list${l.sxTitle ? ': ' + esc(l.sxTitle) : ''}${l.sxPrice ? ' · ' + cents(l.sxPrice) : ''}</div>` : `<div style="color:var(--bad)">Not on the list${l.cartWhy ? ': ' + esc(l.cartWhy) : ''}. Josh decides / adds it by hand.</div>`) : ''}</div>
+          ${open && !rec ? `<select data-plink="${p.id}:${i}" aria-label="Stocked part for ${esc(l.name)}" style="min-height:30px;margin-top:4px;max-width:320px"><option value="">Not a stocked part</option>${parts.map(x => `<option value="${x.id}" ${x.id === (l.partId || sg?.id) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</td><td class="r num">${rec}/${l.qty}</td>
         <td class="r">${open ? `<button data-rl="${p.id}:${i}" style="min-height:32px;padding:2px 10px">Received ${l.qty - rec}</button>` : rec >= l.qty ? '<span class="pill ok">✓</span>' : ''}</td></tr>`; }).join('')}</tbody></table></div></details>
       <div class="row">${['placed','partial'].includes(p.status) && p.store === S.store && p.lines.some(l => (+l.received || 0) < l.qty) ? `<button class="primary" data-rall="${p.id}">Everything arrived: receive all</button>` : ''}${p.status === 'draft' && can(2) ? `<button class="primary" data-place="${p.id}">Mark placed</button> <button data-pcancel="${p.id}">Delete draft</button>` : ''}${['placed','partial'].includes(p.status) && can(2) ? `<button data-track="${p.id}">${p.tracking ? 'Change' : 'Add'} tracking #</button>` : ''}</div>
     </div>`;
@@ -7679,7 +7705,7 @@ function viewOrders(box, parts, reqs, pos, re){
       <details ${S.poOpen ? 'open' : ''}><summary class="small" style="cursor:pointer">See what goes in the next order</summary>
         <div class="tbl" style="margin-top:8px"><table><thead><tr><th>Part</th><th>Why</th><th class="r">Order</th></tr></thead><tbody>
         ${sug.map(l => `<tr><td>${esc(l.name)}${l.requestIds?.length ? ' <span class="pill acc">special</span>' : ''}</td><td class="small muted">${esc(l.why)}</td><td class="r num"><b>${l.qty}</b></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nothing below its desired quantity.</td></tr>'}</tbody></table></div></details>` : ''}
-      ${open.length ? `<div class="stack" style="gap:6px"><div class="label">Special orders (${open.length})</div><div class="tbl"><table><tbody>${open.map(r => `<tr><td><b>${esc(r.name)}</b> ×${r.qty}${r.rush ? ' <span class="pill bad">rush</span>' : ''}<div class="small muted">${esc(r.forLabel || 'Shelf stock')} · ${fmtDate(r.createdAt)} · ${esc(staffName(r.by))}</div></td>
+      ${open.length ? `<div class="stack" style="gap:6px"><div class="label">Special orders (${open.length})</div><div class="tbl"><table><tbody>${open.map(r => `<tr><td><b>${esc(poOrdTitle(r))}</b> ×${r.qty}${r.rush ? ' <span class="pill bad">rush</span>' : ''}<div class="small muted">${esc(r.forLabel || 'Shelf stock')} · ${fmtDate(r.createdAt)} · ${esc(staffName(r.by))}</div></td>
         <td class="small"><span class="pill ${r.status === 'ordered' ? 'acc' : r.source === 'link' ? 'warn' : poOf(r) ? 'ok' : ''}">${poOf(r) ? 'On PO ' + poOf(r).number + (poOf(r).cartName ? ' · ' + esc(poOf(r).cartName) : '') : poSt(r)}${r.ref ? ' · ' + esc(r.ref) : ''}</span>${r.cost ? ` ${cents(r.cost)}` : ''}</td><td class="r" style="white-space:nowrap">${poEditBtns(r)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     </div>
     ${can(2) || waiting.length ? `<div class="panel stack">${group('Waiting for Josh', waiting, 'Nothing waiting. The next order is built ' + nextOrderDay() + '.')}</div>` : ''}
@@ -7696,12 +7722,15 @@ function viewOrders(box, parts, reqs, pos, re){
   box.querySelectorAll('[data-track]').forEach(b => b.onclick = () => sheet(`<div class="row" style="justify-content:space-between"><h3>Tracking number</h3><button data-close>Close</button></div>
     <div class="field"><label class="label" for="tk-no">Tracking #</label><input id="tk-no" placeholder="1Z..."></div><button class="primary" id="tk-go">Save</button>`,
     (L, close) => L.querySelector('#tk-go').onclick = async () => { const v = L.querySelector('#tk-no').value.trim(); if (!v) return; await Store.updatePO(S.user, b.dataset.track, {tracking: v}); close(); toast('Tracking saved. The store can see it.'); re(); }));
+  /* a special-order line that is a part we stock goes onto the shelf (and its ticket / repair phone is told) */
+  const poAutoLink = async (po, i) => { const l = po.lines[i]; if (l.partId || !l.requestIds?.length || +l.received) return; const sel = box.querySelector(`[data-plink="${po.id}:${i}"]`);
+    const pid = sel ? sel.value : (sxOne(parts, poLineTitle(l), l.pid) || {}).id; if (pid) { await Store.linkPOLine(S.user, S.store, po.id, i, pid); l.partId = pid; } };
   box.querySelectorAll('[data-rl]').forEach(b => b.onclick = async () => { const [id, i] = b.dataset.rl.split(':'); const po = pos.find(x => x.id === id); const l = po.lines[+i];
-    b.disabled = true; try { const r = await Store.receivePOLine(S.user, S.store, id, +i, l.qty - (+l.received || 0)); const sp = +(r?.lines?.[+i]?.specials || 0);
+    b.disabled = true; try { await poAutoLink(po, +i); const r = await Store.receivePOLine(S.user, S.store, id, +i, l.qty - (+l.received || 0)); const sp = +(r?.lines?.[+i]?.specials || 0);
       toast(`${l.name}: received.${l.partId ? ' Shelf count updated.' : ''}${sp ? ` ${sp} special order${sp > 1 ? 's' : ''} ready: the ticket / repair phone was updated.` : ''}`); re(); } catch (e) { toast(e.message); b.disabled = false; } });
   box.querySelectorAll('[data-plink]').forEach(sel => sel.onchange = async () => { const [id, i] = sel.dataset.plink.split(':'); try { await Store.linkPOLine(S.user, S.store, id, +i, sel.value); re(); } catch (e) { toast(e.message); } });
   box.querySelectorAll('[data-rall]').forEach(b => b.onclick = async () => { const po = pos.find(x => x.id === b.dataset.rall); b.disabled = true;
-    try { for (let i = 0; i < po.lines.length; i++) { const l = po.lines[i]; const left = l.qty - (+l.received || 0); if (left > 0) await Store.receivePOLine(S.user, S.store, po.id, i, left); }
+    try { for (let i = 0; i < po.lines.length; i++) { const l = po.lines[i]; const left = l.qty - (+l.received || 0); if (left > 0) { await poAutoLink(po, i); await Store.receivePOLine(S.user, S.store, po.id, i, left); } }
       toast(`Sentrix #${po.orderNo || po.number} received. Shelf counts updated.`); re(); } catch (e) { toast(e.message); re(); } });
 }
 async function viewRmaRefurb(box, parts, re){
@@ -7786,7 +7815,7 @@ function wirePoEdit(root, orders, ctx, redraw){
     specialOrderSheet({...ctx, part: '', replaceId: o.id, replaceName: o.name}, redraw); });
 }
 async function specialOrderSheet(ctx, after){
-  const set = await Store.settings(); let mode = ctx.mode || (/\b(hp|dell|lenovo|asus|acer|msi|laptop|notebook|chromebook|desktop|pc|imac|macbook|surface)\b/i.test(ctx.device || '') ? 'link' : 'sentrix');
+  const [set, sxParts] = await Promise.all([Store.settings(), Store.parts().catch(() => [])]); let mode = ctx.mode || (/\b(hp|dell|lenovo|asus|acer|msi|laptop|notebook|chromebook|desktop|pc|imac|macbook|surface)\b/i.test(ctx.device || '') ? 'link' : 'sentrix');
   sheet(`<div class="row" style="justify-content:space-between"><h3>${ctx.replaceId ? 'Change special order' : 'Special order a part'}</h3><button data-close>Close</button></div>
     ${ctx.replaceName ? `<div class="banner warn small" style="margin:0">Replacing <b>${esc(ctx.replaceName)}</b>. Pick the right part below; the wrong one comes off the order list.</div>` : ''}
     ${ctx.forLabel ? `<div class="small muted">For ${esc(ctx.forLabel)} · ${STORES[ctx.store]}</div>` : ''}
@@ -7796,8 +7825,21 @@ async function specialOrderSheet(ctx, after){
     <p class="small muted" style="margin:0">Josh only gets a Slack message (${STORES[ctx.store]} channel) for link orders (Amazon, eBay, other) or a rush. Regular Sentrix parts just go on the next Mon/Thu order.</p>
     <div class="err" id="so-err" role="alert"></div>`,
   (L, close) => {
-    const order = async o => { const rush = L.querySelector('#so-rush').checked; const err = L.querySelector('#so-err'); err.textContent = ''; try {
-      const row = await Store.orderPart(S.user, ctx.store, {name: o.name, quality: o.quality || '', productId: o.productId || '', cost: o.cost || null, price: o.price || null, url: o.url || '', source: o.source || 'sentrix', qty: o.qty || Math.max(1, Math.min(50, parseInt(L.querySelector('#so-q')?.value) || 1)), rush,   /* qty for Sentrix orders too (Nov 27, Josh) */
+    /* Nov 28 (Sam/Josh): warn when the part is one we stock. A sure match is linked to the shelf part so it restocks the shelf on arrival
+       (and the ticket / repair phone is still told it arrived). */
+    const order = async o => { const err = L.querySelector('#so-err');
+      if (o.source !== 'link' && !o.partId && !o.checked) { const title = sxSlugTitle(o.url) || o.name, hits = sxStocked(sxParts, title, o.sku || o.pid);
+        const one = hits.length === 1 ? hits[0] : null, here = h => +(h.qty?.[ctx.store] || 0), have = hits.filter(h => here(h) > 0);
+        if (one && !here(one)) o = {...o, partId: one.id};
+        else if (have.length) { const where = h => ['DZ', 'BV', 'PT'].map(k => `${+(h.qty?.[k] || 0)} at ${k}`).join(' · ');
+          err.innerHTML = `<div class="banner warn stack" style="gap:8px;align-items:stretch;color:var(--ink)"><div><b>We stock this${one ? '' : ' (pick the right one)'}:</b>${have.map(h => `<div>${esc(h.name)} · <b>${here(h)} at ${ctx.store}</b> <span class="small muted">(${where(h)})</span></div>`).join('')}</div>
+            <div>Use one from the shelf instead?${ctx.forType === 'ticket' ? ' On the ticket, <b>+ Add charge</b> pulls it from stock.' : ''}</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap"><button class="primary" id="so-shelf">Use one from the shelf</button><button id="so-anyway">Order it anyway${one ? ' (restocks the shelf)' : ''}</button></div></div>`;
+          err.querySelector('#so-shelf').onclick = () => { close(); toast(ctx.forType === 'ticket' ? 'Not ordered. Pull it from the shelf with + Add charge on the ticket.' : 'Not ordered. Use one from the shelf.'); };
+          err.querySelector('#so-anyway').onclick = () => order({...o, checked: true, ...(one ? {partId: one.id} : {})});
+          err.scrollIntoView({block: 'nearest'}); return; } }
+      const rush = L.querySelector('#so-rush').checked; err.textContent = ''; try {
+      const row = await Store.orderPart(S.user, ctx.store, {name: o.name, partId: o.partId || '', quality: o.quality || '', productId: o.productId || '', cost: o.cost || null, price: o.price || null, url: o.url || '', source: o.source || 'sentrix', qty: o.qty || Math.max(1, Math.min(50, parseInt(L.querySelector('#so-q')?.value) || 1)), rush,   /* qty for Sentrix orders too (Nov 27, Josh) */
         forType: ctx.forType, forId: ctx.forId || null, forLabel: ctx.forLabel || ''});
       if (ctx.replaceId) { try { await Store.cancelPartOrder(S.user, ctx.store, ctx.replaceId); } catch (e) { toast('New part ordered, but the old one could not be removed: ' + e.message); } }
       const alert = o.source === 'link' || rush;   /* plain Sentrix parts ride the next Mon/Thu order: no Slack */
