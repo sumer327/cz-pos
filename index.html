@@ -287,7 +287,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795815023";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795885774";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -6960,7 +6960,7 @@ async function viewOfferup(el){
   el.querySelectorAll('[data-oupost]').forEach(b => b.onclick = () => ouPostSheet(all.find(d => d.id === b.dataset.oupost), again));
 }
 async function viewSwappa(el){
-  const W = S.sw; const [all, ships] = await Promise.all([Store.devices(), Store.ships()]);
+  const W = S.sw; const [all, ships] = await Promise.all([Store.devices(), Store.ships()]); SHIP_ALL = ships;
   retryPaypalTracking(ships).then(n => { if (n && S.tab === 'swappa') { toast(`Tracking added to ${n} PayPal payment${n === 1 ? '' : 's'}`); viewSwappa(el); } }).catch(() => {});
   if (!can(3)) W.store = 'mine';
   const inS = st => W.store === 'all' || st === (W.store === 'mine' ? S.store : W.store);
@@ -7126,15 +7126,40 @@ async function retryPaypalTracking(ships){
 }
 const ppWaiting = err => /not a seller transaction|INVALID_TRANSACTION|not found/i.test(err || '');
 const ppHit = (p, sold) => !!sold && [p.itemPrice, p.amount].some(v => v && Math.abs(v - sold) < 1);
-const ppRow = (p, hit) => `<button data-pp="${esc(p.id)}" style="display:block;width:100%;text-align:left;${hit ? 'border-color:var(--accent);border-width:2px' : ''}">
+/* Nov 28 (Josh): matching on the amount alone picked the wrong buyer (two other phones sold near the same price).
+   PayPal's item line says what was bought ("Apple iPhone 16 Pro Max - Unlocked, 256 GB, Natural, A3084"), so match on the
+   phone first: model, then storage, then carrier, price (Swappa adds a buyer fee, so the item can be a few % over the sale price)
+   and date. Payments already used for another label sink to the bottom. */
+let SHIP_ALL = [];
+const ppNorm = t => String(t || '').toLowerCase().replace(/^\s*(apple|samsung|google|microsoft|sony)\s+/, '').replace(/\bgalaxy\s+/g, '')
+  .replace(/\((\d+)(st|nd|rd|th)\s*gen(eration)?\)/g, '$1').replace(/\b(\d+)(st|nd|rd|th)\s*gen(eration)?\b/g, '$1').replace(/[^a-z0-9]+/g, ' ').trim();
+const ppGb = t => { const m = String(t || '').toLowerCase().replace(/\s+/g, '').match(/(\d+(?:\.\d+)?)(gb|tb)/); return m ? m[1] + m[2] : ''; };
+function ppScore(p, d, x){ const sold = +d?.soldPrice || 0, note = String(p.note || ''); let s = 0, model = null, gb = null;
+  const nm = note.split(/\s+-\s+/)[0];
+  if (d?.model && nm) { model = ppNorm(nm) === ppNorm(d.model); s += model ? 50 : -50; }
+  const dg = ppGb(d?.storage), ng = ppGb(note.split(/\s+-\s+/).slice(1).join(' '));
+  if (dg && ng) { gb = dg === ng; s += gb ? 15 : -15; }
+  if (d?.carrier && /unlocked/i.test(note) === /unlocked/i.test(d.carrier)) s += 5;
+  if (sold && ((p.itemPrice && p.itemPrice >= sold - 1 && p.itemPrice <= sold * 1.06 + 1) || ppHit(p, sold))) s += 10;
+  const soldAt = d?.soldAt ? new Date(d.soldAt).getTime() : 0, at = new Date(p.at).getTime();
+  if (soldAt && at) s += at >= soldAt - 864e5 ? 5 : -10;
+  const used = (SHIP_ALL || []).find(y => y.paypalTxn && y.id !== x?.id && (ppIds(p).includes(y.paypalTxn)));
+  if (used) s -= 100;
+  return {s, model, gb, used, phone: model === true && gb !== false}; }
+const ppTag = (r, sold, p) => r.used ? `<b style="color:var(--bad)">already used for ${esc(r.used.label || 'another label')}</b>`
+  : r.phone ? '<b style="color:var(--accent)">matches this phone</b>'
+  : r.model === false ? '<span style="color:var(--bad)">different model</span>'
+  : ppHit(p, sold) ? '<b style="color:var(--accent)">matches the sale price</b>' : '';
+const ppRow = (p, hit, tag) => `<button data-pp="${esc(p.id)}" style="display:block;width:100%;text-align:left;${hit ? 'border-color:var(--accent);border-width:2px' : ''}">
   <div class="row" style="justify-content:space-between"><b>${esc(p.payer || p.to?.name || p.email || 'PayPal payment')}</b><b class="num">${cents(p.amount)}</b></div>${p.itemPrice && Math.abs(p.itemPrice - p.amount) > 0.01 ? `<div class="small muted" style="text-align:right">item ${cents(p.itemPrice)} + tax</div>` : ''}
-  <div class="small muted">${fmtDate(p.at)} · ${esc(p.to ? [p.to.city, p.to.state].filter(Boolean).join(', ') : 'no ship-to address')}${p.note ? ' · ' + esc(p.note.slice(0, 60)) : ''}${hit ? ' · <b style="color:var(--accent)">matches the sale price</b>' : ''}</div></button>`;
+  <div class="small muted">${fmtDate(p.at)} · ${esc(p.to ? [p.to.city, p.to.state].filter(Boolean).join(', ') : 'no ship-to address')}${p.note ? ' · ' + esc(p.note.slice(0, 70)) : ''}${tag === undefined ? (hit ? ' · <b style="color:var(--accent)">matches the sale price</b>' : '') : (tag ? ' · ' + tag : '')}</div></button>`;
 /* pick the buyer's PayPal payment (for a label made elsewhere, or a retry) */
 function paypalPickSheet(x, d, onPick){
   sheet(`<div class="row" style="justify-content:space-between"><h3>Which PayPal payment is ${esc(x.label)}?</h3><button data-close>Close</button></div>
     <div id="pps" class="stack" style="gap:6px"><span class="muted small">Loading PayPal payments…</span></div><div class="err" id="pps-e" role="alert"></div>`,
   async (L, close) => { try { const list = await paypalRecent(true); const sold = +d?.soldPrice || 0;
-      L.querySelector('#pps').innerHTML = list.map(p => ppRow(p, ppHit(p, sold))).join('') || '<span class="muted small">No payments in the last 10 days. PayPal can take up to 3 hours to show a new one.</span>';
+      const ranked = list.map(p => ({p, r: ppScore(p, d, x)})).sort((a, b) => b.r.s - a.r.s);
+      L.querySelector('#pps').innerHTML = ranked.map(({p, r}) => ppRow(p, r.phone && !r.used, ppTag(r, sold, p))).join('') || '<span class="muted small">No payments in the last 10 days. PayPal can take up to 3 hours to show a new one.</span>';
       L.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { close(); onPick(list.find(p => p.id === b.dataset.pp)); });
     } catch (e) { L.querySelector('#pps-e').textContent = e.message; } });
 }
@@ -7167,8 +7192,10 @@ function shipLabelSheet(x, d, after){
     L.querySelectorAll('[data-to]').forEach(i => i.oninput = () => { st.to[i.dataset.to] = i.value.trim(); reset(); });
     const fill = () => L.querySelectorAll('[data-to]').forEach(i => { i.value = st.to[i.dataset.to] || ''; });
     const drawPP = list => { const sold = +d?.soldPrice || 0;
-      const sorted = [...list].sort((a, b) => (ppHit(a, sold) ? 0 : 1) - (ppHit(b, sold) ? 0 : 1));
-      $l('#sh-pp').innerHTML = sorted.slice(0, 8).map(p => ppRow(p, ppHit(p, sold)).replace('<button ', `<button aria-pressed="${!!st.pay && (p.ids || [p.id]).includes(st.pay.id)}" `)).join('')
+      const ranked = list.map(p => ({p, r: ppScore(p, d, x)})).sort((a, b) => b.r.s - a.r.s);
+      const sure = ranked.filter(z => z.r.phone && !z.r.used);
+      if (!st.pay && !st.autoPicked && sure.length === 1) { const p = sure[0].p; st.autoPicked = true; st.pay = p; if (p.to) { st.to = {...st.to, ...p.to, name: p.to.name || p.payer || st.to.name}; fill(); } }
+      $l('#sh-pp').innerHTML = ranked.slice(0, 8).map(({p, r}) => ppRow(p, r.phone && !r.used, ppTag(r, sold, p)).replace('<button ', `<button aria-pressed="${!!st.pay && (p.ids || [p.id]).includes(st.pay.id)}" `)).join('')
         || '<span class="muted small">No PayPal payments in the last 10 days. PayPal can take up to 3 hours to show a new one: type the address below and add tracking to PayPal later.</span>';
       if (st.pay && !st.pay.amount) st.pay = list.find(y => (y.ids || [y.id]).includes(st.pay.id)) || st.pay;
       L.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { const p = list.find(y => y.id === b.dataset.pp); st.pay = p; if (p.to) st.to = {...st.to, ...p.to, name: p.to.name || p.payer || st.to.name}; fill(); reset(); drawPP(list); }); };
