@@ -287,7 +287,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795885774";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795885999";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1809,7 +1809,7 @@ const HELP_KB = [
   'If they do the repair, the diagnostic comes off the repair price automatically at pickup.']},
  {t: 'Add a charge to a ticket (repair, glass, part, labor)', k: 'add charge ticket price repair glass custom labor accessory case quoted price', s: [
   'Open the ticket and tap **+ Add charge**.',
-  'Tabs: **Repair price list**, **Diagnostic & labor** (diagnostic, water damage, labor only, data backup, software restore), **Accessories**, **Custom**.',
+  'Tabs: **Repair price list**, **Diagnostic & labor** (diagnostic, water damage, labor only, software restore), **Accessories**, **Custom**.',
   'Repairs: the matching part is already picked: check it and tap **Add charge**. That part comes out of your store\'s stock.',
   'It shows on the ticket as **Due**. Wrong charge? Tap ✕ next to it (only unpaid charges): the part goes back in stock.']},
  {t: 'Give a discount on a charge', k: 'discount off percent price lower deal coupon cheaper match price', s: [
@@ -1817,7 +1817,7 @@ const HELP_KB = [
   'The invoice and receipt show the regular price and the discount, so discounts are tracked.',
   'On an invoice you can also tap **+ Discount**.']},
  {t: 'Labor only (customer brought their own part)', k: 'labor only own part customer part brought part labor 75 100 part provided', s: [
-  '**+ Add charge → Diagnostic & labor**: Labor · phone repair **$75**, tablet / console / computer **$100**.',
+  '**+ Add charge → Diagnostic & labor**: Labor · phone or tablet **$80**, computer or console **$100**, Surface Pro **$250** (starting price).',
   'Labor isn\'t taxed. Change the price before tapping **Add** if the job is different.']},
  {t: 'Water damage', k: 'water damage wet liquid cleaning treatment', s: [
   '**+ Add charge → Diagnostic & labor → Water damage treatment** ($49.99, no tax).',
@@ -2430,14 +2430,14 @@ async function viewTicketsKeepScroll(el){ const y = window.scrollY; await viewTi
 
 async function viewTicket(el){
   await Store.loadTicket(S.ticketId);
-  const [all, custs, parts, reqs, rmaAll] = await Promise.all([Store.tickets(), Store.customers(), Store.parts(), Store.partOrders(), Store.rmaLog().catch(() => [])]);
+  const [all, custs, parts, reqs, rmaAll, rfAll] = await Promise.all([Store.tickets(), Store.customers(), Store.parts(), Store.partOrders(), Store.rmaLog().catch(() => []), Store.refurbLog().then(r => r.log || []).catch(() => [])]);
   const t = all.find(x => x.id === S.ticketId); if (!t) return go('tickets');
   S.rsPulled = S.rsPulled || new Set();
   const pullNow = !!t.rsId && !t.comments.length && !S.rsPulled.has(t.id);
   if (pullNow) { S.rsPulled.add(t.id); Store.rsPull(t).then(() => { if (S.tab === 'ticket' && S.ticketId === t.id) viewTicket(el); }).catch(e => { const n = $('#t-rsnotes'); if (n) n.textContent = "Couldn't load the RepairShopr notes: " + e.message; }); }
   if (t.parentId && !all.some(x => x.id === t.parentId)) { await Store.loadTicket(t.parentId).catch(() => {}); const p0 = (await Store.tickets()).find(x => x.id === t.parentId); if (p0) all.push(p0); }
   const myOrders = reqs.filter(o => o.forType === 'ticket' && o.forId === t.id);
-  const myRma = rmaAll.filter(x => x.refId === t.id && !x.partId); const rmaOrd = new Set(myRma.map(x => x.orderId).filter(Boolean));
+  const myRma = rmaAll.filter(x => x.refId === t.id && !x.partId); const myRf = rfAll.filter(x => x.ref === `Ticket #${t.number}` && x.reason !== 'Original screen from the repair'); const rmaOrd = new Set(myRma.map(x => x.orderId).filter(Boolean));
   const c = custById(custs)[t.customerId] || {};
   const parent = t.parentId ? all.find(x => x.id === t.parentId) : null; const pInv = parent ? await Store.ticketInvoices(parent.id).catch(() => []) : []; const reworks = all.filter(x => x.parentId === t.id);
   const set = await Store.settings(); const TT = await Store.ticketTests(t.id).catch(() => null);
@@ -2527,10 +2527,11 @@ async function viewTicket(el){
       <div class="panel stack">
         <div class="row" style="justify-content:space-between"><h3>Parts pulled from stock</h3>${can(2) ? `<span class="muted small">${money(partsCost)} part cost</span>` : ''}</div>
         ${t.partsUsed.length ? `<ul style="margin:0;padding-left:18px">${t.partsUsed.map(p => `<li>${esc(p.name)} <span class="muted small">· ${cents(+p.cost || 0)} · ${p.bundled ? 'supply, comes with the back glass' : p.costOnly ? 'cost only' : p.chargeId ? 'with its charge' : 'no charge'}${p.by ? ' · ' + esc(staffName(p.by)) : ''}</span>${p.damaged ? ` <span class="pill bad">damaged${p.damagedBy ? ' · ' + esc(staffName(p.damagedBy)) : ''}</span>${p.damagedNote ? `<div class="small muted">${esc(p.damagedNote)}</div>` : ''}` : t.status !== 'resolved' && !p.defective && !p.partOrderId ? ` <button data-dmg="${t.partsUsed.indexOf(p)}" style="min-height:26px;padding:0 8px;font-size:12px">Damaged?</button>` : ''}${p.rma ? ` <button data-rmal="${t.partsUsed.indexOf(p)}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button>` : ''}${p.rma ? ` <span class="pill warn">old part → RMA</span>${p.rmaReason ? ` <span class="small muted">${esc(p.rmaReason)}</span>` : ''}` : ''}${p.defective ? ` <span class="pill bad">defective → RMA</span> <span class="small muted">${esc(p.defectReason || '')}</span> <button data-rmad="${esc(p.at)}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button>` : ''}${p.replaces ? ' <span class="pill">replacement · $0 to this ticket</span>' : ''}${p.partId && !p.defective && !p.damaged && !p.replaces && t.status !== 'resolved' ? ` <button data-defect="${esc(p.at)}" style="min-height:26px;padding:0 8px;font-size:12px">Defective → RMA</button>` : ''}${!p.chargeId && !p.damaged && !p.replaces && (t.status !== 'resolved' || can(2)) ? ` <button data-tprm="${esc(p.at)}" title="${p.defective || p.rma ? 'Added by mistake? Take it off: back on the shelf and off the RMA list.' : 'Added by mistake? Take it off. It goes back on the shelf.'}" style="min-height:26px;padding:0 8px;font-size:12px">✕ Remove</button>` : ''}</li>`).join('')}</ul>` : '<span class="muted small">None yet. Adding a repair charge pulls its part from this store\'s stock automatically.</span>'}
-        ${t.status !== 'resolved' ? `<div class="row"><button id="t-order">+ Special order a part</button><button id="t-rma" title="A special-order part that won't be used on this ticket goes back to the vendor">Special-order part → RMA</button></div>
+        ${t.status !== 'resolved' ? `<div class="row"><button id="t-order">+ Special order a part</button><button id="t-rma" title="Put a part from this ticket in the RMA bin: a special-order part that won't be used, or an old part we installed before that's still under Sentrix warranty">+ Add to RMA</button><button id="t-refurb" title="Put a screen from this ticket in the refurb bin">+ Add to refurb</button></div>
           <details><summary class="small muted" style="cursor:pointer">Pull a part without a charge (warranty, rework, or a part damaged during the repair)</summary>
-          <div class="row" style="margin-top:8px;align-items:flex-start">${partPickHTML('t-part', 'Type the part, e.g. 13 pro screen')}<button id="t-usepart">Use part</button></div></details>` : `<div class="row"><button id="t-rma" title="A special-order part that won't be used on this ticket goes back to the vendor">Special-order part → RMA</button></div>`}
+          <div class="row" style="margin-top:8px;align-items:flex-start">${partPickHTML('t-part', 'Type the part, e.g. 13 pro screen')}<button id="t-usepart">Use part</button></div></details>` : `<div class="row"><button id="t-rma" title="Put a part from this ticket in the RMA bin: a special-order part that won't be used, or an old part we installed before that's still under Sentrix warranty">+ Add to RMA</button><button id="t-refurb" title="Put a screen from this ticket in the refurb bin">+ Add to refurb</button></div>`}
         ${myOrders.length ? `<div class="stack" style="gap:6px"><span class="label">Special orders</span>${myOrders.map(o => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(o.name)}${o.cost ? ` <span class="small muted">· ${cents(o.cost)}</span>` : ''}${o.rush ? ' <span class="pill bad">rush</span>' : ''}</span><span class="row" style="gap:6px"><span class="pill ${o.status === 'received' ? 'ok' : o.status === 'ordered' ? 'acc' : 'warn'}">${poSt(o)}${o.ref ? ' · ' + esc(o.ref) : ''}</span>${rmaOrd.has(o.id) ? ' <span class="pill warn">in RMA</span>' : ''}${poEditBtns(o)}</span></div>`).join('')}</div>` : ''}
+        ${myRf.length ? `<div class="stack" style="gap:6px"><span class="label">Sent to refurb</span>${myRf.map(x => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(x.model)} <span class="small muted">· ${esc(x.reason || '')} · ${fmtDate(x.at)}</span></span><span class="row" style="gap:6px"><span class="pill ${x.status === 'held' ? 'warn' : 'ok'}">${x.status === 'held' ? 'in bin' : 'shipped'}</span><button data-rflo="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px">Label</button></span></div>`).join('')}</div>` : ''}
         ${myRma.length ? `<div class="stack" style="gap:6px"><span class="label">Sent to RMA</span>${myRma.map(x => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(x.name)} <span class="small muted">· ${esc(x.reason || '')} · ${fmtDate(x.at)}</span></span><span class="row" style="gap:6px"><span class="pill ${x.status === 'held' ? 'warn' : 'ok'}">${x.status === 'held' ? 'in RMA bin' : 'shipped'}</span><button data-rmlo="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button></span></div>`).join('')}</div>` : ''}
       </div>
     </div>
@@ -2672,16 +2673,40 @@ Cellular Zone ${esc(STORES[t.store] || '')}</textarea>
   $('#t-addnote').onclick = async () => { const v = $('#t-note').value.trim(); if (!v) { toast('Type the note first.'); return; } await Store.addComment(S.user, S.store, t.id, v, false); viewTicket(el); };
   renderThread($('#t-ghl'), t.store, c);
   el.querySelectorAll('[data-rmlo]').forEach(b => b.onclick = () => { const x = myRma.find(y => y.id === b.dataset.rmlo); binLabelSheet('RMA', {name: x.name, device: t.device, reason: x.reason, ticket: t.number, store: x.store, by: x.by, at: x.at}); });
+  el.querySelectorAll('[data-rflo]').forEach(b => b.onclick = () => { const x = myRf.find(y => y.id === b.dataset.rflo); binLabelSheet('REFURB', {name: x.model, device: t.device, reason: x.reason, ticket: t.number, store: x.store, by: x.by, at: x.at}); });
+  /* Nov 28 (Sam): staff add parts to RMA / refurb by hand from the ticket — the POS can't foresee every case
+     (an old part we installed before that's still under Sentrix warranty, a screen pulled during a repair, etc.). Nothing here changes shelf counts. */
   $('#t-rma').onclick = () => { const left = myOrders.filter(o => !rmaOrd.has(o.id) && o.status !== 'cancelled');
-    sheet(`<div class="row" style="justify-content:space-between"><h3>Special-order part → RMA</h3><button data-close>Close</button></div>
-      <p class="small muted" style="margin:0">For a part ordered for this ticket that won't be used (customer declined, more issues, wrong part). It goes in the RMA bin for a Sentrix credit. Installed is fine as long as it isn't damaged. It is not a shelf part, so shelf counts don't change. A shelf part that failed uses <b>Defective → RMA</b> on the part instead.</p>
-      <div class="field"><label class="label" for="tr-o">Part</label><select id="tr-o">${left.map(o => `<option value="${o.id}">${esc(o.name)}${o.status !== 'received' ? ' (' + esc(poSt(o)) + ')' : ''}</option>`).join('')}<option value="">Not listed · type it</option></select></div>
-      <div class="field" id="tr-nf"${left.length ? ' hidden' : ''}><label class="label" for="tr-n">Part name</label><input id="tr-n" placeholder="Galaxy A10e LCD"></div>
-      <div class="field"><label class="label" for="tr-r">Why it's going back</label><input id="tr-r" placeholder="Not used · customer declined after more issues found"></div>
-      <div class="err" id="tr-e" role="alert"></div><button class="primary" id="tr-go">Send to RMA and print label</button>`,
-    (L, close) => { const sel = L.querySelector('#tr-o'); sel.onchange = () => L.querySelector('#tr-nf').hidden = !!sel.value;
-      L.querySelector('#tr-go').onclick = async () => { const oid = sel.value || null; const o = oid && left.find(x => x.id === oid); const name = o ? o.name : L.querySelector('#tr-n').value.trim(); const why = L.querySelector('#tr-r').value.trim();
-        try { await Store.rmaLoose(S.user, t.store, name, why, t.id, oid); close(); toast('In RMA'); binLabelSheet('RMA', {name, device: t.device, reason: why, ticket: t.number, store: t.store, by: S.user.id}); viewTicket(el); } catch (e) { L.querySelector('#tr-e').textContent = e.message; } }; }); };
+    const used = [...new Set(t.partsUsed.filter(p => !p.defective && !p.rma).map(p => p.name))];
+    const why = ['Old part from our earlier repair · still under Sentrix warranty', 'Special-order part not used on this ticket', 'Defective / failed', 'Wrong part'];
+    sheet(`<div class="row" style="justify-content:space-between"><h3>Add to RMA · #${t.number}</h3><button data-close>Close</button></div>
+      <p class="small muted" style="margin:0">Any part from this ticket that goes back to Sentrix for credit: a special-order part we won't use, or the old part off a device we fixed before. It goes in the RMA bin. Shelf counts don't change (a shelf part that failed on this repair uses <b>Defective → RMA</b> next to it instead).</p>
+      <div class="field"><label class="label" for="tr-n">Part</label><input id="tr-n" list="tr-dl" placeholder="iPhone 13 Pro LCD" autocomplete="off">
+        <datalist id="tr-dl">${[...left.map(o => o.name), ...used, ...parts.map(p => p.name)].filter((v, i, a) => v && a.indexOf(v) === i).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+      ${left.length || used.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${left.map(o => `<button data-trq="${esc(o.name)}" data-tro="${o.id}" style="min-height:32px;padding:2px 10px;font-size:13px">${esc(o.name)} <span class="muted small">special order</span></button>`).join('')}${used.map(n => `<button data-trq="${esc(n)}" style="min-height:32px;padding:2px 10px;font-size:13px">${esc(n)}</button>`).join('')}</div>` : ''}
+      <div class="field"><label class="label" for="tr-r">Why it's going back</label><input id="tr-r" list="tr-wl" autocomplete="off" placeholder="Old part from our earlier repair · still under Sentrix warranty"><datalist id="tr-wl">${why.map(w => `<option value="${esc(w)}">`).join('')}</datalist></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${why.map(w => `<button data-trw="${esc(w)}" style="min-height:32px;padding:2px 10px;font-size:13px">${esc(w.split(' · ')[0])}</button>`).join('')}</div>
+      <div class="err" id="tr-e" role="alert"></div><button class="primary" id="tr-go">Add to RMA and print label</button>`,
+    (L, close) => { let oid = null; const n = L.querySelector('#tr-n'), r = L.querySelector('#tr-r');
+      n.oninput = () => { oid = (left.find(o => o.name === n.value.trim()) || {}).id || null; };
+      L.querySelectorAll('[data-trq]').forEach(b => b.onclick = () => { n.value = b.dataset.trq; oid = b.dataset.tro || null; if (oid && !r.value) r.value = why[1]; });
+      L.querySelectorAll('[data-trw]').forEach(b => b.onclick = () => { r.value = b.dataset.trw; });
+      L.querySelector('#tr-go').onclick = async e => { const name = n.value.trim(), w = r.value.trim();
+        if (!name) { L.querySelector('#tr-e').textContent = 'Type or pick the part.'; return; } if (!w) { L.querySelector('#tr-e').textContent = "Say why it's going back."; return; }
+        e.target.disabled = true;
+        try { await Store.rmaLoose(S.user, t.store, name, w, t.id, oid); close(); toast('In RMA'); binLabelSheet('RMA', {name, device: t.device, reason: w, ticket: t.number, store: t.store, by: S.user.id}); viewTicket(el); } catch (err) { L.querySelector('#tr-e').textContent = err.message; e.target.disabled = false; } }; }); };
+  $('#t-refurb').onclick = () => { const where = ["Customer's original screen · still good", 'Removed during the repair', 'Old screen from our earlier repair', 'Other'];
+    sheet(`<div class="row" style="justify-content:space-between"><h3>Add to refurb · #${t.number}</h3><button data-close>Close</button></div>
+      <p class="small muted" style="margin:0">A screen from this ticket that goes in the refurb bin for credit. Shelf counts don't change.</p>
+      <div class="field"><label class="label" for="tf-m">Screen model</label><input id="tf-m" value="${esc(t.device || '')}" placeholder="iPad Pro 12.9 6th Gen"></div>
+      <div class="field"><label class="label" for="tf-r">Where it came from</label><select id="tf-r">${where.map(w => `<option>${esc(w)}</option>`).join('')}</select></div>
+      <div class="field"><label class="label" for="tf-q">How many</label><input id="tf-q" type="number" min="1" max="10" value="1" inputmode="numeric" style="max-width:120px"></div>
+      <div class="err" id="tf-e" role="alert"></div><button class="primary" id="tf-go">Add to refurb and print label</button>`,
+    (L, close) => L.querySelector('#tf-go').onclick = async e => { const m = L.querySelector('#tf-m').value.trim(), w = L.querySelector('#tf-r').value, q = Math.max(1, Math.min(10, +L.querySelector('#tf-q').value || 1));
+      if (!m) { L.querySelector('#tf-e').textContent = 'Type the model.'; return; } e.target.disabled = true;
+      try { for (let i = 0; i < q; i++) await Store.addRefurb(S.user, t.store, m, `Ticket #${t.number}`, w);
+        close(); toast(q > 1 ? `Refurb +${q}` : 'Refurb +1'); binLabelSheet('REFURB', {name: m, device: t.device, reason: w, ticket: t.number, store: t.store, by: S.user.id}); viewTicket(el); }
+      catch (err) { L.querySelector('#tf-e').textContent = err.message; e.target.disabled = false; } }); };
   $('#t-order') && ($('#t-order').onclick = () => specialOrderSheet({forType: 'ticket', forId: t.id, forLabel: `Ticket #${t.number} ${t.subject}`, store: t.store, device: t.device}, () => viewTicket(el)));
   wirePoEdit(el, myOrders, {forType: 'ticket', forId: t.id, forLabel: `Ticket #${t.number} ${t.subject}`, store: t.store, device: t.device}, () => viewTicket(el));
   /* a part broken during the repair (e.g. OLED cracked taking it off for a back glass): who, what happened, and its cost goes against this ticket's profit */
@@ -3399,11 +3424,14 @@ async function chargeSheet(t, c, after, opts = {}){
           const price = to99(parseFloat(String(v).replace(/,/g, '').match(/\d+(\.\d+)?/)?.[0])); if (!(price > 0)) { toast('That price needs a quote. Use Custom.'); return; }
           picked = {desc: `${rqDevice(x.k, x.m)} ${rqRepairName(x.k, x.m, x.c.cols[i])}`, device: rqDevice(x.k, x.m), cat: x.k === 'console' ? 'Console repair' : 'Repair', price}; body(); });
       } else if (tab === 'diag') {
-        const L2 = {...DEFAULT_SETTINGS.laborOnly, ...(set.laborOnly || {})}; const opts = [['Diagnostic · ' + t.device, 'Diagnostic', diagFor(t.device, set)], ['Water damage treatment · ' + t.device, 'Water damage treatment', 49.99], ['Labor · phone repair', 'Labor (part provided)', L2.phone], ['Labor · tablet repair', 'Labor (part provided)', L2.tablet],
-          ['Labor · console repair', 'Labor (part provided)', L2.console], ['Labor · computer repair', 'Labor (part provided)', L2.computer], ['Data backup', 'Other', 74.99], ['Software restore', 'Other', 39.99]];
+        /* Nov 28 (Josh/Sam): fixed menu. The device name goes on the line only when the ticket has one (it showed "null" before). */
+        const dv = (t.device || '').trim(), on = x => dv ? `${x} · ${dv}` : x;
+        const opts = [[on('Diagnostic (PC)'), 'Diagnostic', 49.99], [on('Diagnostic (Gaming Console)'), 'Diagnostic', 49.99], [on('Diagnostic (Tablet)'), 'Diagnostic', 39.99], [on('Diagnostic (Phone)'), 'Diagnostic', 29.99],
+          [on('Labor (Tablet)'), 'Labor (part provided)', 80], [on('Labor (Phone)'), 'Labor (part provided)', 80], [on('Labor (Computer)'), 'Labor (part provided)', 100], [on('Labor (Console)'), 'Labor (part provided)', 100], [on('Labor · Surface Pro (starting price)'), 'Labor (part provided)', 250],
+          [on('Software restore'), 'Other', 29.99], [on('Water damage treatment'), 'Water damage treatment', 49.99]];
         B.innerHTML = `<div class="stack" style="gap:6px">${opts.map(([d, cat, pr], i) => `<div class="row" style="gap:8px"><span style="flex:1">${esc(d)}<span class="small muted" style="display:block">${esc(catLbl(cat))}</span></span>
-          <input data-dp="${i}" inputmode="decimal" value="${pr}" aria-label="Price for ${esc(d)}" style="width:96px;min-height:40px;text-align:right"><button data-da="${i}" style="min-height:40px">Add</button></div>`).join('')}</div>
-          <p class="small muted" style="margin:0">Change the price before adding if this job is different. Diagnostic: phones $29.99, tablets $39.99, consoles and computers $49.99. It comes off the repair at pickup if they go ahead.</p>`;
+          <input data-dp="${i}" inputmode="decimal" value="${(+pr || 0).toFixed(2)}" aria-label="Price for ${esc(d)}" style="width:96px;min-height:40px;text-align:right"><button data-da="${i}" style="min-height:40px">Add</button></div>`).join('')}</div>
+          <p class="small muted" style="margin:0">Change the price before adding if this job is different. The diagnostic comes off the repair at pickup if they go ahead.</p>`;
         L.querySelectorAll('[data-da]').forEach(b => b.onclick = () => { const i = +b.dataset.da; const [d, cat, reg] = opts[i]; const pr = parseFloat(L.querySelector(`[data-dp="${i}"]`).value);
           add({desc: d, cat, price: pr, ...(pr < reg - 0.004 ? {orig: reg} : {})}, b); });   /* priced under the usual = tracked as a discount */
       } else if (tab === 'items') {
