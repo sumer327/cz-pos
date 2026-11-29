@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795963773";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795964242";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8302,7 +8302,7 @@ async function viewOwnerDash(el){
   const lvl = {bad: 0, warn: 1, acc: 2}; F.sort((a, b) => lvl[a.lvl] - lvl[b.lvl]);
 
   const S0 = S.od = S.od || {open: {}, act: false};
-  const tot = {dS: T(p => p.day.sales), dP: T(p => p.day.profit), mS: T(p => p.mon.sales), mP: T(p => p.mon.profit), bbT: T(p => p.bbT), bbT$: T(p => p.bbT$), bbM: T(p => p.bbM), bbM$: T(p => p.bbM$)};
+  const tot = {dS: T(p => p.day.sales), dP: T(p => p.day.profit), mS: T(p => p.mon.sales), mP: T(p => p.mon.profit) + T(p => p.atl.profit), mA: T(p => p.atl.profit), mSw: T(p => p.mon.swappaP), bbT: T(p => p.bbT), bbT$: T(p => p.bbT$), bbM: T(p => p.bbM), bbM$: T(p => p.bbM$)};
   const rsNote = SK.filter(st => per[st].mon.rsOnly).map(st => STORES[st]);
   const maxMP = Math.max(1, ...SK.map(st => per[st].mon.profit));
   const mix = n => [['Repairs', n.repairs], ['Accessories', n.acc], ['Phones in store', n.phones], [`Swappa${n.swappaN ? ' (' + n.swappaN + ' · profit ' + money(n.swappaP || 0) + ')' : ''}`, n.swappa]];
@@ -8313,7 +8313,7 @@ async function viewOwnerDash(el){
         <button class="ds-btn" data-dsx="${st}" aria-expanded="${o}">${o ? 'Hide details ▴' : 'Details ▾'}</button></header>
       <div class="ds-nums">
         <div><span class="dk-l">Today</span><b class="num">${money(P.day.sales)}</b><span class="dk-s">${rs ? 'profit: RepairShopr' : 'profit ' + money(P.day.profit)}</span></div>
-        <div><span class="dk-l">This month</span><b class="num">${money(P.mon.sales)}</b><span class="dk-s">${rs ? 'profit: RepairShopr' : 'profit ' + money(P.mon.profit)}</span></div>
+        <div><span class="dk-l">This month</span><b class="num">${money(P.mon.sales)}</b><span class="dk-s">${rs ? 'profit: RepairShopr' : 'profit ' + money(P.mon.profit + P.atl.profit) + (P.atl.profit ? ` <span class="muted">(incl. Atlas ${money(P.atl.profit)})</span>` : '')}</span></div>
         <div><span class="dk-l">Buybacks</span><b class="num">${P.bbT} <small>today</small></b><span class="dk-s">${money(P.bbT$)} · ${P.bbM} this month (${money(P.bbM$)})</span></div>
       </div>
       ${rs ? '' : profitSplit(P.day, P.atl)}
@@ -8343,10 +8343,10 @@ async function viewOwnerDash(el){
       ${dashTile('Sales today', money(tot.dS), `${T(p => p.day.n)} sale${T(p => p.day.n) === 1 ? '' : 's'}`)}
       ${dashTile('Profit today', money(tot.dP), `in-store ${money(tot.dP - T(p => p.day.swappaP))} · Swappa ${money(T(p => p.day.swappaP))}`, 'ok')}
       ${dashTile('Sales this month', money(tot.mS), `on pace for ${proj(tot.mS)}`)}
-      ${dashTile('Profit this month', money(tot.mP), `on pace for ${proj(tot.mP)}`, 'ok')}
+      ${dashTile('Profit this month', money(tot.mP), `in-store ${money(tot.mP - tot.mA - tot.mSw)} · Swappa ${money(tot.mSw)} · Atlas ${money(tot.mA)}`, 'ok')}
       ${dashTile('Buybacks today', `${tot.bbT}`, `${money(tot.bbT$)} paid out`)}
       ${dashTile('Buybacks this month', `${tot.bbM}`, `${money(tot.bbM$)} paid out`)}
-      ${dashTile('Atlas profit this month', money(T(p => p.atl.profit)), `from ${T(p => p.atl.n)} phone${T(p => p.atl.n) === 1 ? '' : 's'} Atlas paid for · tracked separately`)}
+      ${dashTile('Atlas profit this month', money(T(p => p.atl.profit)), `from ${T(p => p.atl.n)} phone${T(p => p.atl.n) === 1 ? '' : 's'} · in monthly profit, not daily`)}
     </div>
     ${rsNote.length ? `<div class="small muted">Profit counts sales rung up in this POS. ${rsNote.join(' and ')} ${rsNote.length > 1 ? 'are' : 'is'} still on RepairShopr, so ${rsNote.length > 1 ? 'their' : 'its'} sales show but profit doesn't yet.</div>` : ''}
     <div class="dg">
