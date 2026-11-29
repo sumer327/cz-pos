@@ -287,7 +287,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795916693";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795917804";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -6935,7 +6935,7 @@ async function viewWholesale(el){
         <span class="row" style="gap:6px">${b.payout != null ? `<span class="pill ${margin >= 0 ? 'ok' : 'bad'}">Atlas paid ${money(b.payout)} · ${margin >= 0 ? '+' : ''}${money(margin)}</span>` : '<span class="pill warn">Waiting on Atlas payout</span>'}
         ${can(2) ? `<button data-pay="${b.id}" style="min-height:32px;padding:2px 10px">${b.payout != null ? 'Edit payout' : 'Record payout'}</button>` : ''}<button class="primary" data-bdet="${b.id}" style="min-height:32px;padding:2px 10px">Details</button><button data-bprint="${b.id}" style="min-height:32px;padding:2px 10px">Print packing list</button></span></div>
       <div class="small muted">${b.devices.length} devices · ${money(b.costTotal)} cost · shipped by ${esc(staffName(b.by))}${b.tracking ? ' · tracking ' + esc(b.tracking) : ''}${b.notes ? ' · ' + esc(b.notes) : ''}</div>
-      <div class="small">${b.devices.map(x => `#${x.stockNo} ${esc(x.model)} ${esc(x.storage || '')}`).join(' · ')}</div></div>`; }).join('') || '<p class="muted">No boxes shipped to Atlas yet.</p>'}</div>`}
+      <div class="small">${b.devices.map(x => `${x.stockNo ? '#' + x.stockNo : esc(x.bb || '')} ${esc(x.model)} ${esc(x.storage || '')}`).join(' · ')}</div></div>`; }).join('') || '<p class="muted">No boxes shipped to Atlas yet.</p>'}</div>`}
   </div>`;
   $('#ws-store') && ($('#ws-store').value = W.store, $('#ws-store').onchange = e => { W.store = e.target.value; W.pick.clear(); viewWholesale(el); });
   el.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => { W.tab = b.dataset.wt; viewWholesale(el); });
@@ -6943,17 +6943,17 @@ async function viewWholesale(el){
   el.querySelectorAll('[data-wp]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; const id = tr.dataset.wp; W.pick.has(id) ? W.pick.delete(id) : W.pick.add(id); viewWholesale(el); });
   $('#ws-all') && ($('#ws-all').onclick = () => { if (picked.length === stock.length) W.pick.clear(); else stock.forEach(d => W.pick.add(d.id)); viewWholesale(el); });
   const packing = b => printHTML(`Atlas batch #${b.number}`, `<h2 style="margin:0 0 4px">Cellular Zone ${esc(STORES[b.store])} → Atlas Mobile</h2><div>Batch #${b.number} · ${new Date(b.at).toLocaleDateString('en-US')} · ${b.devices.length} devices${b.tracking ? ' · tracking ' + esc(b.tracking) : ''}</div>
-    <table><thead><tr><th>#</th><th>Stock #</th><th>Device</th><th>Carrier</th><th>IMEI / serial</th></tr></thead><tbody>${b.devices.map((x, i) => `<tr><td>${i + 1}</td><td>${x.stockNo}</td><td>${esc(x.model)} ${esc(x.storage || '')}</td><td>${esc(x.carrier || '')}</td><td>${esc(x.imei || '')}</td></tr>`).join('')}</tbody></table>`,
+    <table><thead><tr><th>#</th><th>Stock #</th><th>Device</th><th>Carrier</th><th>IMEI / serial</th></tr></thead><tbody>${b.devices.map((x, i) => `<tr><td>${i + 1}</td><td>${x.stockNo || esc(x.bb || "")}</td><td>${esc(x.model)} ${esc(x.storage || '')}</td><td>${esc(x.carrier || '')}</td><td>${esc(x.imei || '')}</td></tr>`).join('')}</tbody></table>`,
     '@page{size:letter;margin:12mm}body{font:12px Arial,sans-serif}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid #999;padding:4px 6px;text-align:left}');
   el.querySelectorAll('[data-bprint]').forEach(b => b.onclick = () => packing(bs.find(x => x.id === b.dataset.bprint)));
   /* batch details: every device in the box with IMEI, cost and (once Atlas pays) what Atlas paid; exports to CSV */
   const batchRows = b => b.devices.map(x => { const d = all.find(v => v.id === x.id) || {}; const c = (x.cost != null ? +x.cost : +d.cost || 0) + (+d.partsCost || 0);
-    const paid = d.soldPrice != null && b.payout != null ? +d.soldPrice : null; return {x, d, c, paid}; });
+    const paid = x.sheet ? +x.price : d.soldPrice != null && b.payout != null ? +d.soldPrice : null; return {x, d, c, paid}; });
   const batchDetails = b => { const R = batchRows(b), tc = R.reduce((a, r) => a + r.c, 0), anyPaid = R.some(r => r.paid != null), tp = R.reduce((a, r) => a + (r.paid || 0), 0);
     sheet(`<div class="row" style="justify-content:space-between"><h3>Atlas batch #${b.number} · ${STORES[b.store]}</h3><button data-close>Close</button></div>
       <div class="small muted">Shipped ${fmtDate(b.at)} ${fmtTime(b.at)} by ${esc(staffName(b.by))} · ${b.devices.length} devices${b.tracking ? ' · tracking ' + esc(b.tracking) : ''}${b.notes ? ' · ' + esc(b.notes) : ''}</div>
       <div class="tbl" style="max-height:55vh;overflow:auto"><table><thead><tr><th>#</th><th>Stock #</th><th>Device</th><th>Carrier</th><th>IMEI / serial</th><th class="r">Cost</th>${anyPaid ? '<th class="r">Atlas paid</th><th class="r">Profit</th>' : ''}</tr></thead><tbody>
-      ${R.map((r, i) => `<tr><td class="muted">${i + 1}</td><td class="num">${r.x.stockNo}</td><td>${esc(r.x.model)} ${esc(r.x.storage || '')}</td><td class="small">${esc(r.x.carrier || '')}</td><td class="mono small">${esc(r.x.imei || '—')}</td><td class="r num">${cents(r.c)}</td>
+      ${R.map((r, i) => `<tr><td class="muted">${i + 1}</td><td class="num">${r.x.stockNo || esc(r.x.bb || "")}</td><td>${esc(r.x.model)} ${esc(r.x.storage || '')}</td><td class="small">${esc(r.x.carrier || '')}</td><td class="mono small">${esc(r.x.imei || '—')}</td><td class="r num">${cents(r.c)}</td>
         ${anyPaid ? `<td class="r num">${r.paid != null ? cents(r.paid) : '<span class="muted">—</span>'}</td><td class="r num" style="color:${r.paid == null ? 'inherit' : r.paid - r.c >= 0 ? 'var(--ok)' : 'var(--bad)'}">${r.paid != null ? cents(r.paid - r.c) : ''}</td>` : ''}</tr>`).join('')}
       <tr><td></td><td></td><td colspan="3"><b>Total · ${R.length} devices</b></td><td class="r num"><b>${cents(tc)}</b></td>${anyPaid ? `<td class="r num"><b>${cents(tp)}</b></td><td class="r num"><b>${cents(tp - R.filter(r => r.paid != null).reduce((a, r) => a + r.c, 0))}</b></td>` : ''}</tr></tbody></table></div>
       ${b.payout != null ? `<div class="small muted">Atlas paid ${money(b.payout)} for the box${+b.adjust ? ` (incl. ${cents(b.adjust)} fees/bonus lines)` : ''}.</div>` : '<div class="small muted">Atlas hasn\'t paid this box yet. Their price per device shows here once the payout is uploaded.</div>'}
@@ -8186,6 +8186,8 @@ function atlasProfit(batches, devs, st, from, to, buyStore){
   const bs = batches.filter(b => b.payout != null && b.paidAt && new Date(b.paidAt) >= from && new Date(b.paidAt) < to);
   let n = 0, rev = 0, cost = 0;
   bs.forEach(b => { (b.deviceIds || []).forEach(id => { const d = dvm[id]; if (!d || d.soldPrice == null) return; if (st && (bsm[id] || b.store) !== st) return; n++; rev += +d.soldPrice; cost += (+d.cost || 0) + (+d.partsCost || 0); });
+    /* boxes shipped before the POS: phones carried on the batch itself (from Josh's Atlas sheet), credited to that store */
+    (b.devices || []).filter(x => x.sheet && x.price != null).forEach(x => { if (st && b.store !== st) return; n++; rev += +x.price || 0; cost += +x.cost || 0; });
     if (!st || b.store === st) rev += +b.adjust || 0; });
   return {n, rev, profit: rev - cost};
 }
