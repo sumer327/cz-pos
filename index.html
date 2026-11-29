@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795964258";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795986856";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1274,6 +1274,10 @@ const DemoStore = {
   async notes(){ return this.db().notes; },
   async readNotes(emp, ids){ const d = this.db(); d.notes.forEach(n => { if (ids.includes(n.id) && !n.readBy.includes(emp.id)) n.readBy.push(emp.id); }); this.save(d); },
   /* ---------- Swappa + shipping ---------- */
+  async swappaEdit(emp, store, id, price, code, url, relisted){ const d = this.db(); const dv = d.devices.find(x => x.id === id); if (!(price > 0)) throw new Error('Enter the Swappa price.');
+    if (!code && url) code = (String(url).match(/listing\/view\/([A-Za-z0-9]+)/) || [])[1] || ''; code = String(code || '').toUpperCase();
+    const sw = dv.swappa || {}; if (sw.price && price < sw.price) sw.drops = [{at: now(), by: emp.id, from: sw.price, to: price, why: 'Edited in POS'}, ...(sw.drops || [])];
+    dv.swappa = {...sw, price, code, url: url || (code ? 'https://swappa.com/listing/view/' + code : ''), ...(relisted ? {listedAt: now()} : {})}; dv.listPrice = price; this.save(d); return dv; },
   async swappaList(emp, store, id, price, url, code){ const d = this.db(); const dv = d.devices.find(x => x.id === id); if (!(price > 0)) throw new Error('Enter the Swappa price.');
     dv.status = 'swappa'; dv.swappa = {price, url: url || '', code: code || '', listedAt: now(), drops: []}; (dv.log = dv.log || []).unshift({at: now(), who: emp.id, text: `Listed on Swappa at ${cents(price)}`}); this.log(d, emp.id, store, 'Swappa listed', `#${dv.stockNo} ${dv.model} ${cents(price)}`); this.save(d); return dv; },
   async swappaDrop(emp, store, id, price){ const d = this.db(); const dv = d.devices.find(x => x.id === id); if (!(price > 0 && price < dv.swappa.price)) throw new Error('New price must be lower than ' + cents(dv.swappa.price) + '.');
@@ -1569,6 +1573,7 @@ const LiveStore = {
   async notes(){ const {data, error} = await this.sb.from('pos_notes').select('*').gte('at', new Date(Date.now() - 30 * 864e5).toISOString()).order('at', {ascending: false}).limit(100); if (error) return [];
     return data.map(n => ({id: n.id, at: n.at, store: n.store, text: n.text, link: n.link, role: n.role, forEmp: n.for_emp, readBy: n.read_by || []})); },
   async readNotes(emp, ids){ await this.rpc('pos_read_notes', {p_pin: this.pinFor(emp), p_ids: ids}); },
+  async swappaEdit(emp, store, id, price, code, url, relisted){ return this.rpc('pos_swappa_edit', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_price: price, p_code: code || '', p_url: url || '', p_relisted: !!relisted}); },
   async swappaList(emp, store, id, price, url, code){ return this.rpc('pos_swappa_list', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_price: price, p_url: url || '', p_code: code || ''}); },
   async swappaDrop(emp, store, id, price){ return this.rpc('pos_swappa_drop', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_price: price}); },
   async swappaSold(emp, store, id, price, buyer){ return this.rpc('pos_swappa_sold', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_price: price, p_buyer: buyer || ''}); },
@@ -7110,7 +7115,7 @@ async function viewSwappa(el){
       <td class="r num">${cents(x.price)}</td><td class="r num">${money(cost)}</td><td class="r num" style="color:${margin < 65 ? 'var(--bad)' : 'inherit'}">${money(margin)}</td>
       <td class="small"><span class="${days >= 14 ? 'pill bad' : days >= 7 ? 'pill warn' : ''}">${days}d</span></td>
       <td class="small">${last ? `${fmtDate(last.at)} (${cents(last.from)} → ${cents(last.to)})` : '<span class="muted">never</span>'}${due ? ' <span class="pill warn">due</span>' : ''}</td>
-      <td class="r" style="white-space:nowrap"><button data-drop="${d.id}" ${btn}>Lower price</button> <button class="primary" data-sold="${d.id}" ${btn}>Sold</button></td></tr>`).join('') || `<tr><td colspan="9" class="muted">${listed.length ? 'Nothing in this filter.' : 'Nothing listed.'}</td></tr>`}
+      <td class="r" style="white-space:nowrap"><button data-swed="${d.id}" ${btn} title="Fix the listing link / code or price">Edit</button> <button data-drop="${d.id}" ${btn}>Lower price</button> <button class="primary" data-sold="${d.id}" ${btn}>Sold</button></td></tr>`).join('') || `<tr><td colspan="9" class="muted">${listed.length ? 'Nothing in this filter.' : 'Nothing listed.'}</td></tr>`}
     </tbody></table></div>
     <p class="small muted" style="margin:0">Sorted by longest without a price drop. "Due" = 7 days with no drop. Margin in red is under $65. Margin is an estimate after about 13% Swappa and PayPal fees, before shipping.</p>`;
   const skipped = skipAll.filter(d => inS(d.store));
@@ -7177,6 +7182,18 @@ async function viewSwappa(el){
       <div class="stack" style="gap:4px" id="sp-out"></div>
       <a href="https://swappa.com/search?q=${q}" target="_blank" rel="noopener" class="small">Check live listings on Swappa ↗</a>`,
       L => { calc(L); L.querySelector('#sp-l').oninput = () => calc(L); }); });
+  /* Nov 29 (Sam/Roland): fix a listing after it's made: new listing code/link (relisted, typo) or price */
+  el.querySelectorAll('[data-swed]').forEach(b => b.onclick = () => { const r = listed.find(x => x.d.id === b.dataset.swed); if (!r) return; const d = r.d, x = r.x;
+    sheet(`<div class="row" style="justify-content:space-between"><h3>Edit Swappa listing · #${d.stockNo}</h3><button data-close>Close</button></div><p class="muted small" style="margin:0">${esc(d.model)} ${esc(d.storage || '')} · ${esc(d.carrier || '')} · cost ${money((+d.cost || 0) + (+d.partsCost || 0))}</p>
+      <div class="field"><label class="label" for="se-u">Swappa listing link or code</label><input id="se-u" value="${esc(x.url || (x.code ? 'https://swappa.com/listing/view/' + x.code : ''))}" placeholder="swappa.com/listing/view/LAMU08751 or LAMU08751" autocomplete="off"><div class="small muted">Paste the link from Swappa. The code is read from it.</div></div>
+      <div class="field"><label class="label" for="se-p">Price on Swappa</label><input id="se-p" inputmode="decimal" value="${x.price || ''}"></div>
+      <label class="row small" style="gap:8px"><input type="checkbox" id="se-r" style="width:auto;min-height:auto"> This is a brand-new listing (relisted): restart the days-listed count</label>
+      <div class="err" id="se-e" role="alert"></div><button class="primary" id="se-go">Save listing</button>`,
+      (L, close) => L.querySelector('#se-go').onclick = async ev => { const v = L.querySelector('#se-u').value.trim(), m = v.match(/listing\/view\/([A-Za-z0-9]+)/i), code = (m ? m[1] : /^[A-Za-z]{2,4}\d{4,8}$/.test(v) ? v : '').toUpperCase();
+        if (v && !code) { L.querySelector('#se-e').textContent = 'Paste the Swappa listing link (swappa.com/listing/view/…) or the code (e.g. LAMU08751).'; return; }
+        ev.target.disabled = true;
+        try { await Store.swappaEdit(S.user, S.store, d.id, parseFloat(L.querySelector('#se-p').value), code, m ? (/^https?:/i.test(v) ? v : 'https://' + v.replace(/^\/+/, '')) : '', L.querySelector('#se-r').checked); close(); toast('Listing updated'); again(); }
+        catch (e) { L.querySelector('#se-e').textContent = e.message; ev.target.disabled = false; } }); });
   el.querySelectorAll('[data-list]').forEach(b => b.onclick = () => { const d = ready.find(x => x.id === b.dataset.list);
     sheet(`<div class="row" style="justify-content:space-between"><h3>Listed on Swappa · #${d.stockNo}</h3><button data-close>Close</button></div><p class="muted small" style="margin:0">${esc(d.model)} ${esc(d.storage)} · ${esc(d.carrier)} · cost ${money((+d.cost || 0) + (+d.partsCost || 0))}</p>
       <div class="field"><label class="label" for="ls-p">Swappa price</label><input id="ls-p" inputmode="decimal" value="${swSuggest(d)?.list || ''}"></div><div class="grid g2"><div class="field"><label class="label" for="ls-c">Swappa listing code</label><input id="ls-c" placeholder="LALV21983" autocapitalize="characters"></div><div class="field"><label class="label" for="ls-u">Listing link (optional)</label><input id="ls-u" placeholder="https://swappa.com/listing/…"></div></div><div class="err" id="ls-e" role="alert"></div><button class="primary" id="ls-go">Save listing</button>`,
