@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795996502";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795996518";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -5031,7 +5031,8 @@ async function viewEod(el){
   /* Nov 29 '26 (Josh): skip this Sunday's screen check, done later in the week with the manager button */
   const SCREEN_CHECK_SKIP = ['2026-11-29'];
   const todayCT = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Chicago'});
-  const weekly = (sunday && !SCREEN_CHECK_SKIP.includes(todayCT)) || !!E.weekly;
+  const SCREEN_CHECK_EXTRA = ['2026-12-02'];   /* the make-up night for Nov 29 (Wednesday) */
+  const weekly = (sunday && !SCREEN_CHECK_SKIP.includes(todayCT)) || SCREEN_CHECK_EXTRA.includes(todayCT) || !!E.weekly;
   if (!weekly && E.open !== 'phones') E.open = 'phones';
   const SECT = [['In the safe (for sale, to list, on Swappa, pending)', d => ['hot', 'tolist', 'testing', 'swappa'].includes(d.status)], ['Repair stock', d => d.status === 'repair'], ['Wholesale (waiting to ship)', d => d.status === 'wholesale']];
   /* same order as the shelf / the Parts Inventory sheet */
@@ -5044,7 +5045,7 @@ async function viewEod(el){
   el.innerHTML = `<div class="stack">
     <div class="row" style="justify-content:space-between"><h2>End-of-day count · ${STORES[S.store]}</h2><span class="muted">${new Date().toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'})}</span></div>
     <div class="row" style="gap:8px;align-items:center"><div class="banner small" style="flex:1">Count what's physically here. If a number doesn't match the POS, it asks you to count that one again.${E.again ? ' <b>Recount: your last numbers are filled in.</b>' : ''}</div>${hist.length ? '<button id="eo-past" class="small">Past counts ↓</button>' : ''}</div>
-    ${weekly ? `<div class="banner warn small"><b>Sunday screen check.</b> Count the phones, then every screen and both bins. This is how we see how close the POS is to the shelf. Goal: 0 off.</div>` : `<div class="row small muted" style="gap:8px;align-items:center">Weeknights: phones only. Screens and bins are counted on Sunday.${can(2) ? ' <button id="eo-weekly" class="small" style="min-height:30px;padding:2px 10px">Manager: do the screen check now</button>' : ''}</div>`}
+    ${weekly ? `<div class="banner warn small"><b>${sunday ? 'Sunday' : 'Weekly'} screen check.</b> Count the phones, then every screen and both bins. This is how we see how close the POS is to the shelf. Goal: 0 off.</div>` : `<div class="row small muted" style="gap:8px;align-items:center">Weeknights: phones only. Screens and bins are counted on Sunday.${can(2) ? ' <button id="eo-weekly" class="small" style="min-height:30px;padding:2px 10px">Manager: do the screen check now</button>' : ''}</div>`}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
       ${[['phones', '1 · Phones', `${nC} of ${nP} checked`, nC === nP], ...(weekly ? [['parts', '2 · Screens', `${nE} of ${nS} counted`, nE === nS], ['bins', '3 · RMA + refurb bins', binsOk ? 'counted' : 'not counted', binsOk]] : [])]
         .map(([k, t, s, ok]) => `<button data-eo="${k}" style="flex-direction:column;align-items:flex-start;min-height:64px;${E.open === k ? 'border:2px solid var(--accent)' : ''}"><b>${t}</b><span class="small ${ok ? '' : 'muted'}" style="${ok ? 'color:var(--ok)' : ''}">${ok ? '✓ ' : ''}${s}</span></button>`).join('')}
