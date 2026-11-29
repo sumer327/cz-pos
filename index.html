@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795918974";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795963773";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8346,7 +8346,7 @@ async function viewOwnerDash(el){
       ${dashTile('Profit this month', money(tot.mP), `on pace for ${proj(tot.mP)}`, 'ok')}
       ${dashTile('Buybacks today', `${tot.bbT}`, `${money(tot.bbT$)} paid out`)}
       ${dashTile('Buybacks this month', `${tot.bbM}`, `${money(tot.bbM$)} paid out`)}
-      ${dashTile('Atlas this month', money(T(p => p.atl.profit)), `${T(p => p.atl.n)} phones paid · not in profit above`)}
+      ${dashTile('Atlas profit this month', money(T(p => p.atl.profit)), `from ${T(p => p.atl.n)} phone${T(p => p.atl.n) === 1 ? '' : 's'} Atlas paid for · tracked separately`)}
     </div>
     ${rsNote.length ? `<div class="small muted">Profit counts sales rung up in this POS. ${rsNote.join(' and ')} ${rsNote.length > 1 ? 'are' : 'is'} still on RepairShopr, so ${rsNote.length > 1 ? 'their' : 'its'} sales show but profit doesn't yet.</div>` : ''}
     <div class="dg">
