@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795986856";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795996502";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -5028,7 +5028,10 @@ async function viewEod(el){
   const E = S.eod, L = E.list;
   /* weekdays: phones only. Sundays (or a manager who starts it): the weekly screen + bin check, to see how close the POS is to the shelf */
   const sunday = new Date(new Date().toLocaleString('en-US', {timeZone: 'America/Chicago'})).getDay() === 0;
-  const weekly = sunday || !!E.weekly;
+  /* Nov 29 '26 (Josh): skip this Sunday's screen check, done later in the week with the manager button */
+  const SCREEN_CHECK_SKIP = ['2026-11-29'];
+  const todayCT = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Chicago'});
+  const weekly = (sunday && !SCREEN_CHECK_SKIP.includes(todayCT)) || !!E.weekly;
   if (!weekly && E.open !== 'phones') E.open = 'phones';
   const SECT = [['In the safe (for sale, to list, on Swappa, pending)', d => ['hot', 'tolist', 'testing', 'swappa'].includes(d.status)], ['Repair stock', d => d.status === 'repair'], ['Wholesale (waiting to ship)', d => d.status === 'wholesale']];
   /* same order as the shelf / the Parts Inventory sheet */
