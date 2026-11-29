@@ -287,7 +287,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795912771";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795916693";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8177,12 +8177,16 @@ const DASH_SWAPPA_NET = 0.87;   /* old flat estimate, kept for the Swappa tab's 
    else phones $11 ($27 over $675), tablets/computers $18 ($33 over $675). */
 let DASH_SHIP = {};
 const swappaNet = d => { const p = +d.soldPrice || 0, big = p > 675, tab = ['ipad', 'mac'].includes(devKind(d)); const sh = DASH_SHIP[d.id] ?? (tab ? (big ? 33 : 18) : (big ? 27 : 11)); return p * 0.884375 - sh; };
-/* Atlas (wholesale) profit for a store in a period: only devices Atlas has priced (from their payout statement), in the period the payout was recorded */
-function atlasProfit(batches, devs, st, from, to){
-  const dvm = Object.fromEntries(devs.map(d => [d.id, d]));
-  const bs = batches.filter(b => (!st || b.store === st) && b.payout != null && b.paidAt && new Date(b.paidAt) >= from && new Date(b.paidAt) < to);
+/* Atlas (wholesale) profit for a store in a period: only devices Atlas has priced (from their payout statement), in the period the payout was recorded.
+   Nov 28 (Sam): each phone's profit goes to the store that BOUGHT it (its buyback), not the store that shipped the box; batch fees stay with the shipping store.
+   Kept out of the daily / monthly sales and profit: it shows in its own Atlas area. */
+const buyStoreMap = bbs => Object.fromEntries((bbs || []).filter(b => b.deviceId).map(b => [b.deviceId, b.store]));
+function atlasProfit(batches, devs, st, from, to, buyStore){
+  const dvm = Object.fromEntries(devs.map(d => [d.id, d])), bsm = buyStore || {};
+  const bs = batches.filter(b => b.payout != null && b.paidAt && new Date(b.paidAt) >= from && new Date(b.paidAt) < to);
   let n = 0, rev = 0, cost = 0;
-  bs.forEach(b => { (b.deviceIds || []).forEach(id => { const d = dvm[id]; if (!d || d.soldPrice == null) return; n++; rev += +d.soldPrice; cost += (+d.cost || 0) + (+d.partsCost || 0); }); rev += +b.adjust || 0; });
+  bs.forEach(b => { (b.deviceIds || []).forEach(id => { const d = dvm[id]; if (!d || d.soldPrice == null) return; if (st && (bsm[id] || b.store) !== st) return; n++; rev += +d.soldPrice; cost += (+d.cost || 0) + (+d.partsCost || 0); });
+    if (!st || b.store === st) rev += +b.adjust || 0; });
   return {n, rev, profit: rev - cost};
 }
 const atlasWaiting = (batches, devs, st) => { const dvm = Object.fromEntries(devs.map(d => [d.id, d])); return batches.filter(b => b.store === st).reduce((a, b) => a + (b.deviceIds || []).filter(id => dvm[id] && dvm[id].soldPrice == null).length, 0); };
@@ -8235,19 +8239,17 @@ async function viewOwnerDash(el){
   const dv = Object.fromEntries(devs.map(d => [d.id, d])), pr = Object.fromEntries(prods.map(p => [p.id, p])), tk = Object.fromEntries(tix.map(t => [t.id, t]));
   const isToday = d => d && new Date(d) >= R.d0 && new Date(d) < R.d1;
   const invs = invM.filter(i => i.paid !== false), soldM = devs.filter(d => d.status === 'sold' && d.soldAt && new Date(d.soldAt) >= R.m0 && new Date(d.soldAt) < R.d1);
-  const SK = Object.keys(STORES);
+  const SK = Object.keys(STORES), BUYST = buyStoreMap(bbAll);
   const per = Object.fromEntries(SK.map(st => {
     const iv = invs.filter(i => i.store === st), so = soldM.filter(d => d.store === st);
     const day = dashNums(iv.filter(i => isToday(i.at)), so.filter(d => isToday(d.soldAt)), dv, pr, tk), mon = dashNums(iv, so, dv, pr, tk);
     /* Atlas: counted in the month the payout is recorded (that's when we know what Atlas paid) */
-    const atl = atlasProfit(atlasB, devs, st, R.m0, R.d1), atlT = atlasProfit(atlasB, devs, st, R.d0, R.d1);
-    Object.assign(mon, {sales: mon.sales + atl.rev, profit: mon.profit + atl.profit, atlas: atl.rev, atlasN: atl.n, atlasP: atl.profit});
-    if (atlT.n) Object.assign(day, {sales: day.sales + atlT.rev, profit: day.profit + atlT.profit, atlas: atlT.rev, atlasN: atlT.n, atlasP: atlT.profit});
+    const atl = atlasProfit(atlasB, devs, st, R.m0, R.d1, BUYST);   /* separate from daily / monthly profit (Nov 28, Sam) */
     const awaiting = atlasB.filter(b => b.store === st && b.payout == null);
     const bb = bbM.filter(b => b.store === st), bbT = bb.filter(b => isToday(b.at));
     const open = tix.filter(t => t.store === st && t.status !== 'resolved');
     const swToday = devs.filter(d => d.store === st && isToday(d.swappa?.listedAt)).length, ouToday = devs.filter(d => d.store === st && isToday(d.offerup?.listedAt || d.offerup?.postedAt)).length;
-    return [st, {st, day, mon, bbList: bbT.slice().sort((a, b) => new Date(b.at) - new Date(a.at)), swToday, ouToday, bbT: bbT.length, bbT$: bbT.reduce((a, b) => a + (+b.paid || 0), 0), bbM: bb.length + (+bbLx(st).n || 0), bbM$: bb.reduce((a, b) => a + (+b.paid || 0), 0) + (+bbLx(st).paid || 0),
+    return [st, {st, day, mon, atl, bbList: bbT.slice().sort((a, b) => new Date(b.at) - new Date(a.at)), swToday, ouToday, bbT: bbT.length, bbT$: bbT.reduce((a, b) => a + (+b.paid || 0), 0), bbM: bb.length + (+bbLx(st).n || 0), bbM$: bb.reduce((a, b) => a + (+b.paid || 0), 0) + (+bbLx(st).paid || 0),
       open, lineup: open.filter(t => ['new', 'progress', 'board', 'reply'].includes(t.status)).sort((a, b) => (a.status === 'board') - (b.status === 'board') || new Date(a.createdAt) - new Date(b.createdAt)),
       parts: open.filter(t => ['parts', 'order'].includes(t.status)), waitCust: open.filter(t => t.status === 'customer'),
       pending: devs.filter(d => d.store === st && d.status === 'testing'), repairStock: devs.filter(d => d.store === st && d.status === 'repair'),
@@ -8291,7 +8293,7 @@ async function viewOwnerDash(el){
   const tot = {dS: T(p => p.day.sales), dP: T(p => p.day.profit), mS: T(p => p.mon.sales), mP: T(p => p.mon.profit), bbT: T(p => p.bbT), bbT$: T(p => p.bbT$), bbM: T(p => p.bbM), bbM$: T(p => p.bbM$)};
   const rsNote = SK.filter(st => per[st].mon.rsOnly).map(st => STORES[st]);
   const maxMP = Math.max(1, ...SK.map(st => per[st].mon.profit));
-  const mix = n => [['Repairs', n.repairs], ['Accessories', n.acc], ['Phones in store', n.phones], [`Swappa${n.swappaN ? ' (' + n.swappaN + ' · profit ' + money(n.swappaP || 0) + ')' : ''}`, n.swappa], [`Atlas${n.atlasN ? ' (' + n.atlasN + ' · profit ' + money(n.atlasP || 0) + ')' : ''}`, n.atlas || 0]];
+  const mix = n => [['Repairs', n.repairs], ['Accessories', n.acc], ['Phones in store', n.phones], [`Swappa${n.swappaN ? ' (' + n.swappaN + ' · profit ' + money(n.swappaP || 0) + ')' : ''}`, n.swappa]];
 
   const storeCard = st => { const P = per[st], o = !!S0.open[st], rs = P.mon.rsOnly;
     return `<section class="ds ${o ? 'open' : ''}">
@@ -8302,6 +8304,7 @@ async function viewOwnerDash(el){
         <div><span class="dk-l">This month</span><b class="num">${money(P.mon.sales)}</b><span class="dk-s">${rs ? 'profit: RepairShopr' : 'profit ' + money(P.mon.profit)}</span></div>
         <div><span class="dk-l">Buybacks</span><b class="num">${P.bbT} <small>today</small></b><span class="dk-s">${money(P.bbT$)} · ${P.bbM} this month (${money(P.bbM$)})</span></div>
       </div>
+      <div class="small" style="padding:6px 0 2px;border-top:1px dashed var(--line)"><span class="dk-l">Atlas this month</span> <b class="num" style="color:${P.atl.profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(P.atl.profit)} profit</b> <span class="muted">· ${P.atl.n} phone${P.atl.n === 1 ? '' : 's'} bought here, ${money(P.atl.rev)} from Atlas${P.awaiting.length ? ` · ${P.awaiting.length} box${P.awaiting.length === 1 ? '' : 'es'} waiting on payout` : ''} · not in the profit above</span></div>
       ${rs ? '' : `<div class="goal2">
         <div><div class="row" style="justify-content:space-between"><span class="dk-l">Profit goal today</span><span class="small num">${money(P.day.profit)} / ${money(DAILY_GOAL)}</span></div>${dashMeter(P.day.profit, DAILY_GOAL, P.day.profit >= DAILY_GOAL ? 'ok' : '')}</div>
         <div><div class="row" style="justify-content:space-between"><span class="dk-l">Accessories goal</span><span class="small num">${money(P.day.acc)} / ${money(ACC_GOAL)}</span></div>${dashMeter(P.day.acc, ACC_GOAL, P.day.acc >= ACC_GOAL ? 'ok' : 'org')}</div></div>`}
@@ -8331,6 +8334,7 @@ async function viewOwnerDash(el){
       ${dashTile('Profit this month', money(tot.mP), `on pace for ${proj(tot.mP)}`, 'ok')}
       ${dashTile('Buybacks today', `${tot.bbT}`, `${money(tot.bbT$)} paid out`)}
       ${dashTile('Buybacks this month', `${tot.bbM}`, `${money(tot.bbM$)} paid out`)}
+      ${dashTile('Atlas profit this month', money(T(p => p.atl.profit)), `${T(p => p.atl.n)} phones · kept separate`, T(p => p.atl.profit) >= 0 ? 'ok' : '')}
     </div>
     ${rsNote.length ? `<div class="small muted">Profit counts sales rung up in this POS. ${rsNote.join(' and ')} ${rsNote.length > 1 ? 'are' : 'is'} still on RepairShopr, so ${rsNote.length > 1 ? 'their' : 'its'} sales show but profit doesn't yet.</div>` : ''}
     <div class="dg">
@@ -8377,7 +8381,7 @@ async function viewRepDash(el){
   const paid = invM.filter(i => i.paid !== false), soldM = devs.filter(d => d.status === 'sold' && d.soldAt && new Date(d.soldAt) >= R.m0);
   const storeDay = dashNums(paid.filter(i => i.store === st && isToday(i.at)), soldM.filter(d => d.store === st && isToday(d.soldAt)), dv, pr, tk);
   const storeMon = dashNums(paid.filter(i => i.store === st), soldM.filter(d => d.store === st), dv, pr, tk);
-  const wsM = atlasProfit(atlasB, devs, st, R.m0, R.d1), wsWait = atlasWaiting(atlasB, devs, st), wsHere = devs.filter(d => d.store === st && d.status === 'wholesale');
+  const wsM = atlasProfit(atlasB, devs, st, R.m0, R.d1, buyStoreMap(await Store.buybacksAll().catch(() => []))), wsWait = atlasWaiting(atlasB, devs, st), wsHere = devs.filter(d => d.store === st && d.status === 'wholesale');
   const mine = paid.filter(i => i.by === me);
   const day = dashNums(mine.filter(i => isToday(i.at)), [], dv, pr, tk), mon = dashNums(mine, [], dv, pr, tk);
   const bbS = bbM.filter(b => b.store === st), bbSt = bbS.filter(b => isToday(b.at)), myBB = bbM.filter(b => b.by === me);
