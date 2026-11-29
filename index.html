@@ -287,7 +287,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795900619";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795910806";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -613,6 +613,9 @@ const DemoStore = {
   },
   async buyback(id){ return this.db().buybacks.find(b => b.id === id); },
   async payoutAlert(){ return {ok: true, demo: true}; },
+  async buybackPayoutEdit(emp, store, id, payout, split, to, reason){ if (!['owner', 'manager'].includes(emp.role)) throw new Error('Managers only.'); if (!String(reason || '').trim()) throw new Error('Say why the payment is changing.');
+    const d = this.db(); const b = d.buybacks.find(x => x.id === id); if (!b) throw new Error('Buyback not found.'); const old = bbPaidBy(b);
+    Object.assign(b, {payout, payoutSplit: payout === 'Split' ? split : undefined}); if (to) b.payoutTo = to; this.log(d, emp.id, b.store, 'Buyback payment changed', `${b.bbId || ''}: ${old} → ${bbPaidBy(b)} · ${reason}`); this.save(d); return b; },
   async buybackPayTo(emp, store, id, to){ if (!String(to || '').trim()) throw new Error('Enter where the payment goes.'); const d = this.db(); const b = d.buybacks.find(x => x.id === id); b.payoutTo = to.trim(); this.save(d); return b; },
   async repairUpdate(emp, store, id, patch, note){
     const d = this.db(); const row = d.devices.find(x => x.id === id); const msgs = [];
@@ -1361,6 +1364,7 @@ const LiveStore = {
   async devices(){ return this.swr('devices', async () => { const {data, error} = await this.sb.from('devices_v').select('*').order('createdAt', {ascending: false}).limit(2000); if (error) throw error; return data; }); },
   async buyback(id){ const {data} = await this.sb.from('buybacks_v').select('*').eq('id', id).maybeSingle(); if (data && !data.payoutTo) data.payoutTo = data.seller?.payoutTo || ''; return data; },
   async payoutAlert(id){ const {data, error} = await this.sb.functions.invoke('payout-alert', {body: {buybackId: id}}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
+  async buybackPayoutEdit(emp, store, id, payout, split, to, reason){ return this.rpc('pos_buyback_payout_edit', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_payout: payout, p_split: payout === 'Split' ? split : null, p_to: to || '', p_reason: reason || ''}); },
   async buybackPayTo(emp, store, id, to){ return this.rpc('pos_buyback_payto', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_to: to}); },
   async repairUpdate(emp, store, id, patch, note){ return this.rpc('pos_repair_update', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_patch: patch, p_note: note || null}); },
   async ticketTests(id){ const {data, error} = await this.sb.from('ticket_tests_v').select('*').eq('ticketId', id).maybeSingle(); if (error) return null; return data; },
@@ -6031,11 +6035,39 @@ async function buybackRecordSheet(bbId, dvId){
           : '<p class="small muted">No IMEI check on file for this IMEI.</p>')}
         ${dv ? sect('Now', row('Status', esc(STATUS_LABEL[dv.status] || dv.status)) + row('Our cost', cents((+dv.cost || 0) + (+dv.partsCost || 0)) + (+dv.partsCost ? ` <span class="muted">(${cents(dv.cost)} + ${cents(dv.partsCost)} parts)</span>` : '')) + (dv.status === 'sold' && dv.soldPrice ? row('Sold', `${cents(dv.soldPrice)}${dv.soldAt ? ' · ' + fmtDate(dv.soldAt) : ''}${dv.channel ? ' · ' + esc(dv.channel) : ''}`) : '')) : ''}
       </div></div>
-    <div class="row" style="gap:8px"><button class="primary" id="bbr-bos">Bill of sale (signed form)</button>${dv ? '<button id="bbr-dev">Open device</button>' : ''}</div>`, (L, close) => {
+    <div class="row" style="gap:8px"><button class="primary" id="bbr-bos">Bill of sale (signed form)</button>${dv ? '<button id="bbr-dev">Open device</button>' : ''}<button id="bbr-pay" title="Managers: fix how the seller was paid (e.g. an app limit, so part went in cash)">Change payment</button></div>`, (L, close) => {
+    L.querySelector('#bbr-pay').onclick = async () => { close(); const who = ['owner', 'manager'].includes(S.user.role) ? S.user : await askPin('Manager PIN to change a buyback payment', 2); if (!who) return; bbPayEditSheet(bb, () => buybackRecordSheet(bbId, dvId), who); };
     L.querySelector('.sheet .panel').classList.add('wide');
     L.querySelector('#bbr-bos').onclick = () => bosSheet(bb.id, dvId);
     L.querySelector('#bbr-dev') && (L.querySelector('#bbr-dev').onclick = () => { close(); deviceSheet(dv, () => {}); });
   });
+}
+/* Nov 28 (Sam): managers fix how a buyback was paid (e.g. Apple Pay limit: $500 Apple Pay + $160 cash). Needs a manager PIN. */
+function bbPayEditSheet(bb, after, who){
+  const st = {payout: bb.payout, split: bb.payout === 'Split' ? bbParts(bb).map(x => ({method: x.method, amount: String(x.amount)})) : [{method: 'Cash', amount: ''}, {method: 'Apple Pay', amount: ''}]};
+  sheet(`<div class="row" style="justify-content:space-between"><h3>Change payment · ${esc(bb.store)}${esc(String(bb.receiptNo || ''))}</h3><button data-close>Close</button></div>
+    <div class="small">Paid <b>${cents(bb.paid)}</b> · now recorded as <b>${esc(bbPaidBy(bb))}</b></div>
+    <div class="field"><label class="label" for="pe-m">How the seller was actually paid</label><select id="pe-m">${PAYOUTS.map(x => `<option ${st.payout === x ? 'selected' : ''}>${x}</option>`).join('')}<option value="Split" ${st.payout === 'Split' ? 'selected' : ''}>Split payment (two ways)</option></select></div>
+    <div id="pe-split" class="stack" style="gap:6px"></div>
+    <div class="field" id="pe-to-f"><label class="label" for="pe-to">App payment sent to (phone, email or $cashtag)</label><input id="pe-to" value="${esc(bb.payoutTo || bb.seller?.payoutTo || '')}"></div>
+    <div class="field"><label class="label" for="pe-r">Why it changed</label><input id="pe-r" placeholder="Apple Pay limit hit, rest paid in cash"></div>
+    <p class="small muted" style="margin:0">The register and buyback fund use the new split (cash part only). Managers only: a manager PIN was needed to open this.</p>
+    <div class="err" id="pe-e" role="alert"></div><button class="primary" id="pe-go">Save payment</button>`,
+  (L, close) => { const $l = q => L.querySelector(q);
+    const draw = () => { const box = $l('#pe-split'); box.hidden = st.payout !== 'Split'; $l('#pe-to-f').hidden = !bbSam({payout: st.payout, paid: bb.paid, payoutSplit: st.split});
+      if (box.hidden) return; const got = st.split.reduce((a, x) => a + (parseFloat(x.amount) || 0), 0), left = Math.round((bb.paid - got) * 100) / 100;
+      box.innerHTML = st.split.map((x, i) => `<div class="row" style="gap:8px"><select data-pm="${i}" style="flex:1">${PAYOUTS.map(m => `<option ${x.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select><input data-pa="${i}" inputmode="decimal" value="${esc(x.amount)}" placeholder="0.00" style="width:120px;text-align:right"></div>`).join('')
+        + `<div class="small" style="text-align:right;color:${Math.abs(left) < 0.005 ? 'var(--ok)' : 'var(--bad)'}">${Math.abs(left) < 0.005 ? '✓ adds up' : left > 0 ? cents(left) + ' left to split' : cents(-left) + ' too much'}</div>`;
+      box.querySelectorAll('[data-pm]').forEach(e => e.onchange = () => { st.split[+e.dataset.pm].method = e.value; draw(); });
+      box.querySelectorAll('[data-pa]').forEach(e => e.onchange = () => { st.split[+e.dataset.pa].amount = e.value; draw(); }); };
+    $l('#pe-m').onchange = e => { st.payout = e.target.value; draw(); }; draw();
+    $l('#pe-go').onclick = async ev => { const err = $l('#pe-e'); err.textContent = '';
+      const split = st.split.map(x => ({method: x.method, amount: Math.round((parseFloat(x.amount) || 0) * 100) / 100}));
+      if (st.payout === 'Split' && Math.abs(split.reduce((a, x) => a + x.amount, 0) - bb.paid) > 0.009) { err.textContent = `The amounts must add up to ${cents(bb.paid)}.`; return; }
+      if (!$l('#pe-r').value.trim()) { err.textContent = 'Say why the payment is changing.'; return; }
+      ev.target.disabled = true;
+      try { await Store.buybackPayoutEdit(who, S.store, bb.id, st.payout, split, $l('#pe-to').value.trim(), $l('#pe-r').value.trim()); close(); toast('Payment updated'); after && after(); }
+      catch (x) { err.textContent = x.message; ev.target.disabled = false; } }; });
 }
 async function bosSheet(bbId, dvId){
   const [bb, devs] = await Promise.all([Store.buyback(bbId), Store.devices()]); const dv = devs.find(x => x.id === dvId);
