@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1795996518";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796058619";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1171,7 +1171,7 @@ const DemoStore = {
   async closeRegister(emp, store, c){ const d = this.db(); const r = (d.registers || []).find(x => x.store === store && !x.closedAt); if (!r) throw new Error('Open the register first.');
     if (!(c.drawer >= 0) || !(c.fund >= 0)) throw new Error('Count the drawer and the buyback fund.');
     const t = this.regTotals(d, store, r.day); const dexp = r.openDrawer + t.cashSales, mx = regDeposit(c.drawer, t.cashSales), dep = c.deposit == null ? mx : Math.round(c.deposit * 100) / 100, fexp = r.openFund - t.cashBuys + dep;
-    if (!(dep >= 0)) throw new Error("The deposit can't be negative."); if (dep > mx + 0.004) throw new Error(`You can move at most ${cents(mx)} into the buyback fund tonight (today's cash, keeping ${cents(DRAWER_KEEP)} in the drawer).`);
+    if (!(dep >= 0)) throw new Error("The deposit can't be negative."); if (dep > mx + 0.004) throw new Error(`You can move at most ${cents(mx)} into the buyback fund tonight (the drawer keeps ${cents(DRAWER_KEEP)}).`);
     if ((Math.abs(c.drawer - dexp) >= 5 || Math.abs(c.fund - fexp) >= 5) && !(c.notes || '').trim()) throw new Error('Something is over or short by $5 or more. Add a note explaining it.');
     Object.assign(r, t, {closedBy: emp.id, closedAt: now(), drawerExpected: dexp, drawerCounted: c.drawer, deposit: dep, fundExpected: fexp, fundCounted: c.fund, squareApp: c.square, notes: c.notes || ''});
     if (Math.abs(c.drawer - dexp) >= 5 || Math.abs(c.fund - fexp) >= 5) this.notify(d, null, `${STORES[store]} register ${r.day}: drawer ${cents(c.drawer - dexp)} · buyback fund ${cents(c.fund - fexp)} off`, {tab: 'closeout'}, 'manager');
@@ -3810,7 +3810,8 @@ async function regActivity(day, store = S.store){
 }
 /* how much of tonight's drawer goes into the buyback fund: only cash taken in today, and the drawer never drops under $100.
    (A drawer that opened over $100 keeps the extra: that money was already counted, it isn't new cash.) */
-const regDeposit = (counted, cashSales) => Math.max(0, Math.round(Math.min(counted - DRAWER_KEEP, cashSales) * 100) / 100);
+/* Nov 30 '26 (Josh): anything over the $100 float can go in, not just today's cash, so extra left from past nights doesn't pile up in the drawer */
+const regDeposit = (counted, cashSales) => Math.max(0, Math.round((counted - DRAWER_KEEP) * 100) / 100);
 
 /* Register day report: why the drawer and the buyback fund are where they are. Works for an open day (so far) or a closed one. */
 async function regReport(day, store = S.store){
@@ -3864,7 +3865,7 @@ async function regReport(day, store = S.store){
       ${line('Opened with', R.openFund, {tag: prev ? off(R.openFund, prev.fundCounted) : ''})}
       ${cashBuyRows.map(x => line(`− ${esc(x.what)} · ${fmtTime(x.at)}`, x.amt, {sub: `${esc(x.who)}${x.bb?.seller ? ' · ' + esc(((x.bb.seller.firstName || '') + ' ' + (x.bb.seller.lastName || '')).trim()) : ''}`})).join('')}
       ${Math.abs(otherCashOut) >= 0.01 ? line('− Trade-in credit paid back in cash', -otherCashOut) : ''}
-      ${closed ? line(`+ Deposit from the drawer · ${fmtTime(R.closedAt)}`, dep, {sub: `by ${esc(staffName(R.closedBy))}${dep > Math.max(0, cashSales) + 0.005 ? ' · <b style="color:var(--bad)">more than the cash taken in</b>' : ''}`}) : ''}
+      ${closed ? line(`+ Deposit from the drawer · ${fmtTime(R.closedAt)}`, dep, {sub: `by ${esc(staffName(R.closedBy))}${dep > Math.max(0, cashSales) + 0.005 ? ' · includes extra left in the drawer from earlier days' : ''}`}) : ''}
       ${line(closed ? '= Should be in the fund' : '= Should be in the fund now (before tonight\'s deposit)', fexp, {bold: true})}
       ${closed ? line('Counted at close', R.fundCounted, {tag: off(R.fundCounted, fexp)}) : ''}
     </tbody></table></div>
@@ -3900,7 +3901,7 @@ async function registerPanel(box, again){
       <div class="stack" style="gap:6px"><span class="label">1 · Count the cash drawer · each bill and coin</span>
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">${DENOMS.map(([k, v, l]) => `<div class="field" style="margin:0"><label class="label" for="cr-${k}" style="text-transform:none">${l}</label><input id="cr-${k}" data-den="${v}" inputmode="numeric" placeholder="0" autocomplete="off"></div>`).join('')}</div>
         <div class="row" style="justify-content:space-between;align-items:baseline"><span class="small muted">Should be ${cents(dexp)} (started ${cents(open.openDrawer)} + cash sales ${cents(today.cashSales)})</span><span>Drawer total <b class="num" id="cr-dt" style="font-size:22px">$0.00</b></span></div></div>
-      <div class="banner acc small" id="cr-dep">Count the drawer first. Only the cash taken in today goes into the buyback fund (the drawer keeps at least ${cents(DRAWER_KEEP)}).</div>
+      <div class="banner acc small" id="cr-dep">Count the drawer first. Everything over ${cents(DRAWER_KEEP)} can go into the buyback fund (the drawer keeps ${cents(DRAWER_KEEP)} for change).</div>
       <div class="field"><label class="label" for="cr-d">2 · How much are you putting in the buyback fund?</label><input id="cr-d" inputmode="decimal" placeholder="Count the drawer first" disabled>
         <div class="small muted" id="cr-dx">Use an even amount (bigger bills). Change and small bills can stay in the drawer: whatever you don't move rolls into tomorrow's drawer count.</div></div>
       <div class="field"><label class="label" for="cr-f" id="cr-fl">3 · Put it in the buyback fund, then count the fund</label><input id="cr-f" inputmode="decimal"></div>
@@ -3918,9 +3919,9 @@ async function registerPanel(box, again){
           const mx = regDeposit(dc, today.cashSales); dIn.disabled = !(mx > 0);
           if (!dTouched) dIn.value = mx > 0 ? String(Math.floor(mx / 10) * 10) : '0';   /* suggest the even $10 amount under the max; the rep can change it */
           const c0 = chosen(mx), dep = c0 == null ? 0 : Math.min(Math.max(c0, 0), mx), fexp = fnow + dep, keep = Math.round((dc - dep) * 100) / 100;
-          L.querySelector('#cr-dx').innerHTML = mx > 0 ? `Up to <b>${cents(mx)}</b> can go in (today's cash${dc - mx < DRAWER_KEEP + 0.005 ? `, keeping ${cents(DRAWER_KEEP)} in the drawer` : ''}). Use an even amount; ${c0 != null && c0 < mx ? `the other <b>${cents(Math.round((mx - dep) * 100) / 100)}</b> stays in the drawer and rolls into tomorrow.` : 'whatever you leave stays in the drawer and rolls into tomorrow.'}${c0 != null && c0 > mx + 0.004 ? `<div style="color:var(--bad)">That's more than ${cents(mx)}. Lower it.</div>` : ''}` : 'Nothing goes into the fund tonight.';
+          L.querySelector('#cr-dx').innerHTML = mx > 0 ? `Up to <b>${cents(mx)}</b> can go in (everything over the ${cents(DRAWER_KEEP)} float). Use an even amount; ${c0 != null && c0 < mx ? `the other <b>${cents(Math.round((mx - dep) * 100) / 100)}</b> stays in the drawer and rolls into tomorrow.` : 'whatever you leave stays in the drawer and rolls into tomorrow.'}${c0 != null && c0 > mx + 0.004 ? `<div style="color:var(--bad)">That's more than ${cents(mx)}. Lower it.</div>` : ''}` : 'Nothing goes into the fund tonight.';
           L.querySelector('#cr-dep').innerHTML = dep > 0 ? `Drawer ${off(dc, dexp)} · <b>Take ${cents(dep)} out and put it in the buyback fund.</b> Leave ${cents(keep)} in the drawer${keep > DRAWER_KEEP + 0.005 ? ' (it carries into tomorrow)' : ''}.`
-            : `Drawer ${off(dc, dexp)} · <b>Nothing goes into the buyback fund tonight</b>${today.cashSales > 0 ? '' : ': no cash came in today'}. Leave all ${cents(dc)} in the drawer.${dc > DRAWER_KEEP + 0.005 ? ` <div class="small" style="margin-top:4px">The drawer is over ${cents(DRAWER_KEEP)} because it opened that way, not from today's sales. Don't move that extra into the fund; tell a manager if the float needs fixing.</div>` : ''}`;
+            : `Drawer ${off(dc, dexp)} · <b>Nothing goes into the buyback fund tonight</b>${dc > DRAWER_KEEP + 0.005 ? '' : `: the drawer is at the ${cents(DRAWER_KEEP)} float`}. Leave all ${cents(dc)} in the drawer.`;
           L.querySelector('#cr-fl').textContent = `3 · Put the ${cents(dep)} in the buyback fund, then count the fund (should be ${cents(fexp)})`; L.querySelector('#cr-f').placeholder = fexp.toFixed(2);
           L.querySelector('#cr-fx').textContent = `Buyback fund should be ${cents(fexp)}: started ${cents(open.openFund)} − cash buybacks ${cents(today.cashBuys)} + deposit ${cents(dep)}`; };
         ins.forEach(i => i.oninput = () => { i.value = i.value.replace(/\D/g, ''); upd(); });
