@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796058619";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796090528";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1019,6 +1019,9 @@ const DemoStore = {
     this.save(d); return inv; },
   async releaseInvoice(emp, store, id){ const d = this.db(); const inv = d.invoices.find(i => i.id === id); if (!inv || inv.paid !== false || !inv.ticketId) throw new Error('Only an unpaid ticket invoice can be split.');
     d.tickets.forEach(t => (t.charges || []).forEach(c => { if (c.invoiceId === id) { delete c.invoiceId; delete c.invoiceNo; delete c.draft; } })); d.invoices = d.invoices.filter(i => i.id !== id); this.save(d); return {ok: true, ticketId: inv.ticketId}; },
+  async unpayInvoice(emp, store, id, reason){ const d = this.db(); if (!['owner', 'manager'].includes(emp.role)) throw new Error('Only a manager can take a payment off an invoice.'); const inv = d.invoices.find(i => i.id === id); if (!inv || inv.paid === false) throw new Error('That invoice isn\'t paid.');
+    inv.paid = false; inv.payment = 'Unpaid'; inv.payments = []; inv.paidAt = null; d.tickets.forEach(t => (t.charges || []).forEach(c => { if (c.invoiceId === id) { c.draft = true; delete c.paidAt; } }));
+    this.log(d, emp.id, store, 'Payment removed', `#${inv.number} · ${reason}`); this.save(d); return inv; },
   async voidInvoice(emp, store, id){ const d = this.db(); if (!['owner', 'manager'].includes(emp.role)) throw new Error('Only a manager can delete an invoice.'); const inv = d.invoices.find(i => i.id === id); if (!inv || inv.paid !== false) throw new Error('Only unpaid invoices can be deleted.');
     const t = inv.ticketId && d.tickets.find(x => x.id === inv.ticketId);
     if (t) { (t.charges || []).filter(x => x.invoiceId === inv.id).forEach(x => { delete x.invoiceId; delete x.invoiceNo; delete x.draft; }); t.comments.unshift({id: uid(), at: now(), who: emp.id, text: `Invoice #${inv.number} deleted (it was never paid). Its charges are back on the ticket.`, pub: false, sys: true}); }
@@ -1483,6 +1486,7 @@ const LiveStore = {
   async makeInvoice(emp, store, ticketId, chargeIds){ const r = await this.rpc('pos_make_invoice', {p_pin: this.pinFor(emp), p_store: store, p_ticket: ticketId, p_charge_ids: chargeIds || null}); this.cT.delete(ticketId); await this.loadTicket(ticketId).catch(() => {}); this.keep(this.cI, [r]); return r; },
   async saveInvoice(emp, store, id, lines){ const r = await this.rpc('pos_save_invoice', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_lines: lines}); this.keep(this.cI, [r]); if (r.ticketId) this.cT.delete(r.ticketId); return r; },
   async releaseInvoice(emp, store, id){ const r = await this.rpc('pos_draft_release', {p_pin: this.pinFor(emp), p_store: store, p_id: id}); this.cI.delete(id); if (r?.ticketId) { this.cT.delete(r.ticketId); await this.loadTicket(r.ticketId).catch(() => {}); } return r; },
+  async unpayInvoice(emp, store, id, reason){ const r = await this.rpc('pos_invoice_unpay', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason}); this.cI.delete(id); if (r && r.ticketId) { this.cT.delete(r.ticketId); await this.loadTicket(r.ticketId).catch(() => {}); } return r; },
   async voidInvoice(emp, store, id){ const r = await this.rpc('pos_void_invoice', {p_pin: this.pinFor(emp), p_store: store, p_id: id}); this.cI.delete(id); if (r.ticketId) { this.cT.delete(r.ticketId); await this.loadTicket(r.ticketId).catch(() => {}); } return r; },
   async findInvoices(emp, q){ return (await this.rpc('pos_find_invoices', {p_pin: this.pinFor(emp), p_q: q})) || []; },
   async refund(emp, store, ref, approver){ const r = await this.rpc('pos_refund', {p_pin: this.pinFor(emp), p_store: store, p_ref: ref, p_approver_pin: approver && approver.id !== emp.id ? this.pinFor(approver) : null});
@@ -5468,7 +5472,7 @@ async function viewInvoice(el){
         : `<div class="stack" style="gap:4px"><span class="label">Paid</span>${(inv.payments && inv.payments.length ? inv.payments : [{method: inv.payment, amount: inv.total}]).map(p => `<div class="row" style="justify-content:space-between"><span>${esc(p.method || '')}</span><span class="num">${cents(p.amount)}</span></div>`).join('')}
             ${refunds.map(r => `<div class="row" style="justify-content:space-between;color:var(--bad)"><a data-goinv="${r.id}" style="cursor:pointer">Refund #${r.number} · ${fmtDate(r.at)}</a><span class="num">${cents(r.total)}</span></div>`).join('')}
             ${inv.refundOf ? `<a data-goinv="${inv.refundOf}" style="color:var(--accent);cursor:pointer">Refund of an earlier invoice · open it</a>` : ''}</div>
-          <div class="row"><button class="primary" id="iv-rcpt">Receipt (print / text / email)</button>${inv.total > 0 && !inv.refundOf && !inv.rsId ? '<button id="iv-ref">Refund</button>' : ''}</div>`}
+          <div class="row"><button class="primary" id="iv-rcpt">Receipt (print / text / email)</button>${inv.total > 0 && !inv.refundOf && !inv.rsId ? '<button id="iv-ref">Refund</button>' : ''}${can(2) && inv.total > 0 && !inv.refundOf && !inv.rsId && !refunds.length && !(inv.payments || []).some(p => p.method === 'Trade-in credit') ? '<button id="iv-unpay" title="Rang it up with the wrong payment method? Take the payment off and ring it up again">Remove payment</button>' : ''}</div>`}
       </div>
     </div>
   </div>`;
@@ -5489,6 +5493,13 @@ async function viewInvoice(el){
   if (!open) {
     $('#iv-rcpt') && ($('#iv-rcpt').onclick = () => receiptSheet(inv, {c: c || {}, t, after: () => viewInvoice(el)}));
     $('#iv-ref') && ($('#iv-ref').onclick = () => refundSheet(inv, () => viewInvoice(el)));
+    /* Nov 30 '26 (Sam/Josh): manager takes the payment off (wrong method rung up); the invoice goes back to unpaid to be paid again */
+    $('#iv-unpay') && ($('#iv-unpay').onclick = () => sheet(`<div class="row" style="justify-content:space-between"><h3>Remove the payment from #${inv.number}?</h3><button data-close>Keep it</button></div>
+      <p class="small" style="margin:0">Use this when the sale was rung up with the wrong payment method. The invoice goes back to <b>unpaid</b> (same number, same items) so you can take the ${cents(inv.total)} again the right way. If money really went back to the customer, use Refund instead.</p>
+      <div class="field"><label class="label" for="up-r">Why?</label><input id="up-r" placeholder="Rang up card, customer paid cash"></div>
+      <div class="err" id="up-e" role="alert"></div><button class="danger" id="up-go">Remove payment</button>`,
+      (S2, close) => S2.querySelector('#up-go').onclick = async () => { const why = S2.querySelector('#up-r').value.trim(); if (!why) { S2.querySelector('#up-e').textContent = 'Say why the payment is coming off.'; return; }
+        try { await Store.unpayInvoice(S.user, S.store, inv.id, why); close(); toast(`Payment removed. Invoice #${inv.number} is unpaid: take the payment again.`); viewInvoice(el); } catch (e) { S2.querySelector('#up-e').textContent = e.message; } }));
     return;
   }
   const err = m => { const e = $('#iv-err'); if (e) e.textContent = m || ''; };
