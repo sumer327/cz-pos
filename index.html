@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796155983";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796157994";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -7224,9 +7224,12 @@ async function viewSwappa(el){
       (L, close) => { const g = swSuggest(d), pin = L.querySelector('#ls-p'), pr = L.querySelector('#ls-pr');
         const show = () => { const v = parseFloat(pin.value); if (!pr || !g) return; pr.innerHTML = v > 0 ? (p => `At ${money(v)} we make <b style="color:${p >= 100 ? 'var(--ok)' : p >= SW_FLOOR ? 'var(--warn)' : 'var(--bad)'}">${p < 0 ? '−' + money(-p) : money(p)}</b> after fees and shipping.`)(swProfit(v, g.cost)) : ''; };
         pin.oninput = show; show();
-        L.querySelector('#ls-go').onclick = async () => { const v = parseFloat(pin.value);
-          if (g && v > 0 && v < g.floor && RANK[S.user.role] < 2) { const m = await askPin(`Manager PIN to list #${d.stockNo} at ${money(v)} (under the ${money(g.floor)} floor: ${money(swProfit(v, g.cost))} profit)`, 2); if (!m) return; }
-          try { await Store.swappaList(S.user, S.store, d.id, v, L.querySelector('#ls-u').value.trim(), L.querySelector('#ls-c').value.trim().toUpperCase()); close(); toast('Listing saved'); W.tab = 'listed'; again(); } catch (e) { L.querySelector('#ls-e').textContent = e.message; } }; }); });
+        /* Dec 1 '26 fix: the manager PIN pad replaces this popup, so read every field BEFORE asking for the PIN */
+        L.querySelector('#ls-go').onclick = async () => { const v = parseFloat(pin.value), url = L.querySelector('#ls-u').value.trim(), code = L.querySelector('#ls-c').value.trim().toUpperCase();
+          let pinned = false;
+          if (g && v > 0 && v < g.floor && RANK[S.user.role] < 2) { const m = await askPin(`Manager PIN to list #${d.stockNo} at ${money(v)} (under the ${money(g.floor)} floor: ${money(swProfit(v, g.cost))} profit)`, 2); if (!m) { toast('Not saved: a manager PIN is needed under the floor.'); return; } pinned = true; }
+          try { await Store.swappaList(S.user, S.store, d.id, v, url, code); if (!pinned) close(); toast(pinned ? 'Listing saved (manager approved)' : 'Listing saved'); W.tab = 'listed'; again(); }
+          catch (e) { if (pinned) toast(e.message); else L.querySelector('#ls-e').textContent = e.message; } }; }); });
   const SKIP_WHY = ['Store-only (sell in store)', 'Not worth listing (under $65 profit)', 'Going to wholesale / Atlas', 'Carrier locked (AT&T)', 'Other'];
   el.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => { const d = ready.find(x => x.id === b.dataset.skip);
     sheet(`<div class="row" style="justify-content:space-between"><h3>Not listing #${d.stockNo} on Swappa</h3><button data-close>Close</button></div><p class="muted small" style="margin:0">${esc(d.model)} ${esc(d.storage || '')} · ${esc(d.carrier || '')}</p>
