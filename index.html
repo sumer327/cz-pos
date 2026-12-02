@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796170316";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796170986";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1352,7 +1352,12 @@ const LiveStore = {
   },
   async rpc(fn, args, allowNull){ const {data, error} = await this.sb.rpc(fn, args); if (error) throw new Error(error.message);
     if (!RPC_READS.has(fn)) this.markDirty(fn);   /* a write: everything re-reads fresh next time, so nobody sees old data after their own change */
-    if (data == null && !allowNull) throw new Error('PIN check failed. Lock the screen and enter your PIN again.'); return data; },
+    if (data == null && !allowNull) {
+      /* Dec 1 '26: the logged-in person's own PIN no longer works (it was changed, or the person was turned off): lock the screen so they log in with the current PIN */
+      const own = S.user && args && (args.p_pin || args.p_actor_pin) && (args.p_pin || args.p_actor_pin) === this.pinFor(S.user);
+      if (own) { this.pinCache.delete(S.user.id); setTimeout(() => { renderLock(); toast('Your PIN changed. Log in again with your current PIN.'); }, 50); throw new Error('Your PIN changed. Log in again with your current PIN.'); }
+      throw new Error('PIN check failed. Lock the screen and enter your PIN again.'); }
+    return data; },
   /* ---- speed: stale-while-revalidate cache (Nov 18 '26). A screen gets what was last loaded right away; if it's more than a few
      seconds old it refreshes in the background and the screen redraws only if something actually changed. After a write the next
      read waits for fresh data (small tables) or refreshes in the background (products, ~4,500 rows). ---- */
