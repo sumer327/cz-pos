@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796157994";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796170316";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -557,10 +557,13 @@ const DemoStore = {
     const d = this.db(); const h = await hashPin(newPin); if (d.employees.some(x => x.id !== emp.id && x.pin === h)) throw new Error('Someone else already uses that PIN. Pick another one.');
     const e = d.employees.find(x => x.id === emp.id); e.pin = h; e.pinReset = false; this.save(d); return true; },
   async verifyPin(pin){
+    if (this.demoCode && pin === this.demoCode) return {id: 'remote', name: 'Remote approval (Sam/Josh code)', role: 'manager'};
     const h = await hashPin(pin);
     const e = this.db().employees.find(x => x.active && x.pin === h);
     return e ? {...strip(e), needsProfile: e.role !== 'owner' && (!(e.lastName || '').trim() || !e.dob)} : null;
   },
+  async overrideRequest(emp, store, what, why){ this.demoCode = String(100000 + Math.floor(Math.random() * 900000)); toast('Demo: the code sent to Sam and Josh is ' + this.demoCode); return {id: 'demo'}; },
+  async overrideLog(approver, store, what, why){ const d = this.db(); this.log(d, approver.id, store, 'Manager approval', what + (why ? ' · ' + why : '')); this.save(d); return {id: 'demo'}; },
   async setProfile(emp, pin, last, dob){ if (!(last || '').trim()) throw new Error('Type your last name.'); if (!dob) throw new Error('Check your date of birth.');
     const d = this.db(); const e = d.employees.find(x => x.id === emp.id); e.lastName = last.trim(); e.dob = dob; e.bday = dob.slice(5); this.log(d, e.id, e.store, 'Profile filled in', e.name + ' added last name and birthday'); this.save(d); return true;
   },
@@ -1381,6 +1384,9 @@ const LiveStore = {
   async buybacks(from, to){ const {data, error} = await this.sb.from('buybacks_v').select('*').gte('at', from.toISOString()).lt('at', to.toISOString()); if (error) throw error; return data; },
   async devices(){ return this.swr('devices', async () => { const {data, error} = await this.sb.from('devices_v').select('*').order('createdAt', {ascending: false}).limit(2000); if (error) throw error; return data; }); },
   async buyback(id){ const {data} = await this.sb.from('buybacks_v').select('*').eq('id', id).maybeSingle(); if (data && !data.payoutTo) data.payoutTo = data.seller?.payoutTo || ''; return data; },
+  async overrideRequest(emp, store, what, why){ const r = await this.rpc('pos_override_request', {p_pin: this.pinFor(emp), p_store: store, p_what: what, p_reason: why}); if (!r?.id) throw new Error('Couldn\'t ask for a code. Lock the screen and log in again.');
+    const {data, error} = await this.sb.functions.invoke('approvals-alert', {body: {kind: 'request', id: r.id}}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return r; },
+  async overrideLog(approver, store, what, why, by){ const r = await this.rpc('pos_override_log', {p_pin: this.pinFor(approver), p_store: store, p_what: what, p_reason: why || '', p_by: by}); if (r?.id) await this.sb.functions.invoke('approvals-alert', {body: {kind: 'used', id: r.id}}).catch(() => {}); return r; },
   async payoutAlert(id){ const {data, error} = await this.sb.functions.invoke('payout-alert', {body: {buybackId: id}}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
   async buybackPayoutEdit(emp, store, id, payout, split, to, reason){ return this.rpc('pos_buyback_payout_edit', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_payout: payout, p_split: payout === 'Split' ? split : null, p_to: to || '', p_reason: reason || ''}); },
   async buybackPayTo(emp, store, id, to){ return this.rpc('pos_buyback_payto', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_to: to}); },
@@ -1632,30 +1638,49 @@ function sheet(html, onMount){
 }
 
 /* ask any employee (or a manager) for a PIN inside the page */
+/* Manager PIN pad. Dec 1 '26 (Sam): for manager approvals (needRank 2+) the rep can say why, and with no manager on site
+   tap "Ask Sam or Josh" to get a one-time 6-digit code sent to the private #cz-approvals Slack channel. Every approval typed here
+   (a real PIN or a code) also posts to #cz-approvals, so Sam and Josh see each one. */
 function askPin(title, needRank = 0){
   return new Promise(resolve => {
-    let pin = '';
+    let pin = '', len = 4, codeMode = false;
+    const mgr = needRank >= 2;
     const close = sheet(`
       <div class="row" style="justify-content:space-between"><h3>${esc(title)}</h3><button data-close aria-label="Cancel">Cancel</button></div>
+      ${mgr ? `<div class="field" style="margin:0"><label class="label" for="ap-why">Why? (Sam and Josh see this)</label><input id="ap-why" placeholder="Price match with another store, +$50"></div>` : ''}
+      <div class="small muted" id="ap-hint">${mgr ? 'Manager PIN' : 'PIN'}</div>
       <div class="pinshow" id="ps">${'<i></i>'.repeat(4)}</div>
       <div class="err" id="pe" role="alert"></div>
-      <div class="pad" id="pp">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}">${k}</button>`).join('')}</div>`,
+      <div class="pad" id="pp">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}">${k}</button>`).join('')}</div>
+      ${mgr && S.user ? '<button id="ap-ask" style="min-height:40px">No manager here? Ask Sam or Josh for a one-time code</button>' : ''}`,
       (L, close) => {
-        const draw = () => L.querySelectorAll('#ps i').forEach((i, n) => i.classList.toggle('on', n < pin.length));
+        const draw = () => { const ps = L.querySelector('#ps'); if (ps.children.length !== len) ps.innerHTML = '<i></i>'.repeat(len); ps.querySelectorAll('i').forEach((i, n) => i.classList.toggle('on', n < pin.length)); };
+        const why = () => (L.querySelector('#ap-why')?.value || '').trim();
         L.querySelector('#pp').onclick = async e => {
           const k = e.target.dataset.k; if (k == null) return;
           L.querySelector('#pe').textContent = '';
-          if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
+          if (k === '⌫') pin = pin.slice(0, -1); else if (pin.length < len) pin += k;
           draw();
-          if (pin.length === 4) {
-            const emp = await Store.verifyPin(pin);
+          if (pin.length === len) {
+            let emp = null; try { emp = await Store.verifyPin(pin); } catch (er) { L.querySelector('#pe').textContent = er.message; pin = ''; draw(); return; }
             if (!emp || RANK[emp.role] < needRank) {
-              L.querySelector('#pe').textContent = !emp ? 'That PIN didn\'t match anyone. Try again.' : `${emp.name} can't approve this. A manager PIN is needed.`;
+              L.querySelector('#pe').textContent = !emp ? (codeMode ? 'That code didn\'t work (wrong, used, or over 15 minutes old).' : 'That PIN didn\'t match anyone. Try again.') : `${emp.name} can't approve this. A manager PIN is needed.`;
               pin = ''; draw(); return;
             }
-            close(); resolve(emp);
+            const w = why(); close(); resolve(emp);
+            if (mgr && Store.overrideLog) Store.overrideLog(emp, S.store, title, w, S.user?.id || null).catch(() => {});
           }
         };
+        const ask = L.querySelector('#ap-ask');
+        ask && (ask.onclick = async () => {
+          const w = why(); if (!w) { L.querySelector('#pe').textContent = 'Write why first (above), so Sam or Josh can decide.'; L.querySelector('#ap-why').focus(); return; }
+          ask.disabled = true; ask.textContent = 'Sending…';
+          try { await Store.overrideRequest(S.user, S.store, title, w);
+            codeMode = true; len = 6; pin = ''; draw();
+            L.querySelector('#ap-hint').innerHTML = '<b>Sent to Sam and Josh.</b> When they approve, they\'ll give you a 6-digit code. Type it here (it works once, for 15 minutes).';
+            ask.textContent = 'Asked. Waiting for the code';
+          } catch (er) { L.querySelector('#pe').textContent = er.message; ask.disabled = false; ask.textContent = 'No manager here? Ask Sam or Josh for a one-time code'; }
+        });
         L.querySelector('[data-close]').addEventListener('click', () => resolve(null));
       });
   });
