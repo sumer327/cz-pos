@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796171543";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796172055";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4075,6 +4075,16 @@ function swSuggest(d){ const cost = (+d.cost || 0) + (+d.partsCost || 0), floor 
 /* the store price for a device, or null when it isn't on a sheet (or is carrier locked / financed: those go to Atlas, not the shelf).
    1) the MASTER BUYBACK SHEET 2.0 RETAIL columns (retail.json, Nov 22 2026: every phone, iPad, watch, Mac, console, Surface)
    2) the older built-in phone table  3) the price stamped on the device at buyback */
+/* Dec 1 '26: a device whose model IS on the price sheet but has no storage (old sheet migrations, e.g. #50213 Galaxy S24) got no price and read "not on the sheet".
+   Say what's missing instead, so the rep fixes the device (storage / carrier) and the sheet price fills in. */
+function srMissing(d){ if (!SR || !d?.model || sheetRetail(d)) return '';
+  const gbs = ['64GB', '128GB', '256GB', '512GB', '1TB', '2TB'], noGb = !/(\d+)\s*(gb|tb)/i.test(String(d.storage || '') + ' ' + d.model), noCar = !d.carrier;
+  const hit = x => !!sheetRetail({...d, ...x});
+  if (noGb && gbs.some(g => hit({storage: g}))) return noCar ? 'storage and carrier' : 'storage';
+  if (noCar && hit({carrier: 'Unlocked'})) return 'carrier';
+  if (noGb && noCar && gbs.some(g => hit({storage: g, carrier: 'Unlocked'}))) return 'storage and carrier';
+  return ''; }
+const srMissingNote = d => { const m = srMissing(d); return m ? `On the price sheet, but the ${m} ${m.includes(' and ') ? 'are' : 'is'} blank: edit the device and add ${m.includes(' and ') ? 'them' : 'it'} to get the price` : ''; };
 function retailPrice(d){
   if (/lock|financ|blacklist|bad imei/i.test((d.carrier || '').replace(/unlocked/ig, ''))) return null;
   if (d.priceSetAt && +d.listPrice > 0) return +d.listPrice;   /* v89: a price typed on the device page beats the price sheet */
@@ -4105,7 +4115,7 @@ const devRowHTML = (d, attr) => `<tr class="click" ${attr}="${d.id}"><td><b>#${d
   <div class="small muted">${esc([d.carrier, d.color].filter(Boolean).join(' · '))} · ${esc(STATUS_LABEL[d.status] || d.status)}${d.bbId ? ' · ' + esc(d.bbId) : ''}</div>
   <div class="small num">IMEI ${esc(d.imei || '—')}</div></td>
   <td class="r small num" style="white-space:nowrap">Cost ${cents(devCost(d))}</td>
-  <td class="r num" style="white-space:nowrap">${devPrice(d) ? `<b>${cents(devPrice(d))}</b>${retailPrice(d) ? '<div class="small muted">store price</div>' : d.status === 'swappa' ? '<div class="small muted">Swappa price</div>' : ''}` : '<span class="muted small">set price</span>'}</td></tr>`;
+  <td class="r num" style="white-space:nowrap">${devPrice(d) ? `<b>${cents(devPrice(d))}</b>${retailPrice(d) ? '<div class="small muted">store price</div>' : d.status === 'swappa' ? '<div class="small muted">Swappa price</div>' : ''}` : (srMissing(d) ? `<span class="small" style="color:var(--warn)">add ${srMissing(d)}</span>` : '<span class="muted small">set price</span>')}</td></tr>`;
 function devMatch(d, q){
   q = q.toLowerCase().replace(/^#/, '').trim(); if (!q) return false;
   const imei = (d.imei || '').toLowerCase(), bb = (d.bbId || '').toLowerCase();
@@ -4200,7 +4210,7 @@ async function viewRegister(el){
     sheet(`<div class="row" style="justify-content:space-between"><h3>Sell #${d.stockNo} ${esc(d.model)} ${esc(d.storage || '')}</h3><button data-close>Close</button></div>
       <div class="small muted">${esc(d.carrier || '')} · IMEI ${esc(d.imei || '—')} · ${esc(STATUS_LABEL[d.status])}${d.status === 'swappa' ? ' · <b style="color:var(--warn)">listed on Swappa: take the listing down after the sale</b>' : ''}</div>
       ${(() => { const rp = retailPrice(d), lock = rp && !can(2); return `<div class="field" style="max-width:260px"><label class="label" for="dv-p">Selling price (before tax)</label><input id="dv-p" inputmode="decimal" value="${devPrice(d) || ''}" placeholder="0.00" ${lock ? 'readonly style="background:var(--soft,#f3f3f3)"' : ''}>
-        ${rp ? `<div class="small muted">Store price from the retail price sheet${lock ? '. Only a manager can change it.' : ' (manager: you can change it)'}</div>` : ''}</div>`; })()}
+        ${rp ? `<div class="small muted">Store price from the retail price sheet${lock ? '. Only a manager can change it.' : ' (manager: you can change it)'}</div>` : srMissing(d) ? `<div class="small" style="color:var(--warn)">${srMissingNote(d)}.</div>` : ''}</div>`; })()}
       <div class="small muted">Cost ${cents(cost)}${d.bbId ? ' · ' + esc(d.bbId) : ''}</div>
       <div class="err" id="dv-e" role="alert"></div><button class="primary" id="dv-go">Add to sale</button>`,
       (L, close) => L.querySelector('#dv-go').onclick = () => { const v = parseFloat(L.querySelector('#dv-p').value); if (!(v > 0)) { L.querySelector('#dv-e').textContent = 'Enter the selling price.'; return; }
@@ -7187,7 +7197,7 @@ async function viewSwappa(el){
     <div class="tbl"><table><thead><tr><th>Stock #</th><th>Device</th>${W.store === 'all' ? '<th>Store</th>' : ''}<th class="r">Cost</th><th class="r">Suggested Swappa price</th><th>Waiting</th><th></th></tr></thead><tbody>
     ${ready.map(d => { const sg = swSuggest(d); return `<tr><td class="num">${d.stockNo}</td><td><b>${esc(d.model)}</b> <span class="muted">${esc(d.storage)} · ${esc(d.carrier)}</span>${d.example ? ' <span class="pill">example</span>' : ''}</td>${W.store === 'all' ? `<td>${d.store}</td>` : ''}
       <td class="r num">${money((+d.cost || 0) + (+d.partsCost || 0))}</td>
-      <td class="r">${sg?.isNew ? `<span class="small" style="color:var(--warn)"><b>New / sealed:</b> price it from Swappa's <b>New</b> listings, not the used comp. At least <b class="num">${money(sg.floor)}</b> (makes $65), ${money(sg.goal)} makes $100</span>` : sg?.noSheet ? `<span class="small muted">not on the sheet · at least <b class="num">${money(sg.floor)}</b> to make $65</span>` : sg?.none ? `<span class="small muted">no Swappa comp (hot-list model) · at least ${money(sg.floor)} to make $65</span>` : sg ? `<button data-swp="${d.id}" style="min-height:32px;padding:2px 10px" title="See the math"><b class="num">${money(sg.list)}</b> <span class="small" style="color:${sg.profit >= sg.target ? 'var(--ok)' : sg.profit >= 50 ? 'var(--warn)' : 'var(--bad)'}">${sg.profit < 0 ? '−' + money(-sg.profit) : money(sg.profit)} profit</span></button>${sg.list < sg.floor ? `<div class="small" style="color:var(--bad)">Swappa comp is under our $${SW_FLOOR} floor (${money(sg.floor)}). Don't list at this: ask a manager (store price or Atlas instead?)</div>` : ''}` : '<span class="small muted">not on the sheet</span>'}</td><td class="small"><span class="${daysOld(d.createdAt) >= 3 ? 'pill warn' : ''}">${daysOld(d.createdAt)}d</span></td>
+      <td class="r">${sg?.isNew ? `<span class="small" style="color:var(--warn)"><b>New / sealed:</b> price it from Swappa's <b>New</b> listings, not the used comp. At least <b class="num">${money(sg.floor)}</b> (makes $65), ${money(sg.goal)} makes $100</span>` : sg?.noSheet && srMissing(d) ? `<span class="small" style="color:var(--warn)">add the ${srMissing(d)} to get the sheet price</span><div class="small muted">at least <b class="num">${money(sg.floor)}</b> to make $65</div>` : sg?.noSheet ? `<span class="small muted">not on the sheet · at least <b class="num">${money(sg.floor)}</b> to make $65</span>` : sg?.none ? `<span class="small muted">no Swappa comp (hot-list model) · at least ${money(sg.floor)} to make $65</span>` : sg ? `<button data-swp="${d.id}" style="min-height:32px;padding:2px 10px" title="See the math"><b class="num">${money(sg.list)}</b> <span class="small" style="color:${sg.profit >= sg.target ? 'var(--ok)' : sg.profit >= 50 ? 'var(--warn)' : 'var(--bad)'}">${sg.profit < 0 ? '−' + money(-sg.profit) : money(sg.profit)} profit</span></button>${sg.list < sg.floor ? `<div class="small" style="color:var(--bad)">Swappa comp is under our $${SW_FLOOR} floor (${money(sg.floor)}). Don't list at this: ask a manager (store price or Atlas instead?)</div>` : ''}` : '<span class="small muted">not on the sheet</span>'}</td><td class="small"><span class="${daysOld(d.createdAt) >= 3 ? 'pill warn' : ''}">${daysOld(d.createdAt)}d</span></td>
       <td class="r" style="white-space:nowrap"><button data-skip="${d.id}" ${btn}>Not listing</button> <button class="primary" data-list="${d.id}" ${btn}>Listed it · enter price</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Everything ready is listed.</td></tr>'}
     </tbody></table></div>`;
   const SHIP = {pull: 'Pull and pack', label: 'Label printed', shipped: 'Shipped'};
