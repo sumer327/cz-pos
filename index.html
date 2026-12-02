@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796251572";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796253740";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -376,7 +376,7 @@ const DENOMS = [['b100', 100, '$100 bills'], ['b50', 50, '$50 bills'], ['b20', 2
 /* Returning sellers must also say what brought them back THIS time (Nov 24): "Returning Customer" alone hid ad-driven repeat sellers. */
 const BACK_VIA = ['Facebook / Instagram ad', 'Google', 'Text or message from us', 'OfferUp', 'Drive by / just came in', 'Referred by someone', 'Other'];
 const heardLabel = s => !s ? '' : (s.heardFrom || '') + (s.heardFrom === 'Returning Customer' && s.backVia ? ' · via ' + s.backVia : '');
-const HEARD_FROM = ['Walk In / Drive By', 'Returning Customer', 'Referred', 'Google', 'Apple Maps', 'Website', 'Facebook', 'Instagram', 'OfferUp', 'OfferUp - Sam', 'Chat GPT'];
+const HEARD_FROM = ['Walk In / Drive By', 'Returning Customer', 'Referred', 'Google', 'Apple Maps', 'Website', 'Facebook', 'Instagram', 'OfferUp', 'Chat GPT'];
 const PAYOUTS = ['Cash','Apple Pay','Cash App','Zelle','PayPal','Trade-in credit'];          // how a buyback seller gets paid
 const SAM_PAYS = ['Apple Pay','Cash App','Zelle','PayPal'];
 /* Nov 28: split buyback payouts (e.g. $1,000 cash + $900 Apple Pay). payout = 'Split', payoutSplit = [{method, amount}] */
@@ -2873,7 +2873,9 @@ Cellular Zone ${esc(STORES[t.store] || '')}</textarea>
     (L, close) => L.querySelector('#rw-go').onclick = async () => { const b = L.querySelector('#rw-go'); b.disabled = true; b.textContent = 'Opening…'; try { if (t.rsId) await Store.rsPull(t).catch(() => {}); const r = await Store.openRework(S.user, S.store, t.id, L.querySelector('#rw-r').value); close(); toast(`Rework #${r.number} opened`); go('ticket', {ticketId: r.id}); } catch (e) { b.disabled = false; b.textContent = 'Open rework ticket'; L.querySelector('#rw-e').textContent = e.message; } }));
 }
 
-const HEARD = ['Google', 'Facebook', 'Instagram', 'TikTok', 'Website', 'Referred by friend / family', 'Returning customer', 'Walk in / drive by', 'OfferUp', 'Yelp', 'Other'];
+/* Dec 2 '26 (Sam): "Referred" asks who referred them; saved as "Referred · AT&T" etc. */
+const REFERRED_BY = ['AT&T', 'T-Mobile', 'Verizon', 'Spectrum', 'GameStop', 'Another customer', 'Other'];
+const HEARD = ['Google', 'Facebook', 'Instagram', 'TikTok', 'Website', 'Referred', 'Returning customer', 'Walk in / drive by', 'OfferUp', 'Yelp', 'Other'];
 /* what the customer's been quoted: the ticket's charges (older tickets: the estimate typed at check-in) */
 const tQuote = t => { const s = (t.charges || []).reduce((a, c) => a + (+c.price || 0), 0); return Math.round((s > 0 ? s : (+t.estimate || 0)) * 100) / 100; };
 function customerSheet(c, after){
@@ -2882,7 +2884,8 @@ function customerSheet(c, after){
     <div class="grid g2"><div class="field"><label class="label" for="c-p">Mobile phone</label><input id="c-p" inputmode="tel" value="${esc(c?.phone || '')}" autocomplete="off"></div>
     <div class="field"><label class="label" for="c-e">Email${c?.id ? '' : ' (required)'}</label><input id="c-e" type="email" value="${esc(c?.email || '')}" autocomplete="off"></div></div>
     <div id="c-lead"></div>
-    <div class="field"><label class="label" for="c-h">How did they hear about us?${c?.id ? '' : ' (required: ask every new customer)'}</label><select id="c-h"><option value="">Pick one…</option>${HEARD.map(h => `<option ${c?.heardFrom === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}${c?.heardFrom && !HEARD.includes(c.heardFrom) ? `<option selected>${esc(c.heardFrom)}</option>` : ''}</select></div>
+    <div class="field"><label class="label" for="c-h">How did they hear about us?${c?.id ? '' : ' (required: ask every new customer)'}</label><select id="c-h"><option value="">Pick one…</option>${HEARD.map(h => `<option ${(c?.heardFrom || '').split(' · ')[0] === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}${c?.heardFrom && !HEARD.includes(c.heardFrom.split(' · ')[0]) ? `<option selected>${esc(c.heardFrom)}</option>` : ''}</select></div>
+    <div class="field" id="c-rf-f" ${(c?.heardFrom || '').startsWith('Referred') ? '' : 'hidden'}><label class="label" for="c-rf">Who referred them? <span style="color:var(--bad)">*</span></label><select id="c-rf"><option value="">Pick one…</option>${REFERRED_BY.map(r => `<option ${(c?.heardFrom || '') === 'Referred · ' + r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
     <div class="err" id="c-err" role="alert"></div><button class="primary" id="c-save">Save customer</button>`,
   (L, close) => {
     let leads = null, hits = [];
@@ -2901,8 +2904,10 @@ function customerSheet(c, after){
     L.querySelector('#c-p').addEventListener('input', () => { if (L.querySelector('#c-p').value.replace(/\D/g, '').length === 10) check(); else if (!L.querySelector('#c-e').value.includes('@')) L.querySelector('#c-lead').innerHTML = ''; });
     L.querySelector('#c-e').addEventListener('change', check);
     if (c?.phone || c?.email) check();
+    L.querySelector('#c-h').addEventListener('change', () => { L.querySelector('#c-rf-f').hidden = L.querySelector('#c-h').value !== 'Referred'; });
     L.querySelector('#c-save').onclick = async () => {
-      const phone = L.querySelector('#c-p').value.replace(/\D/g, ''); const heard = L.querySelector('#c-h').value;
+      const phone = L.querySelector('#c-p').value.replace(/\D/g, ''); let heard = L.querySelector('#c-h').value;
+      if (heard === 'Referred') { const rf = L.querySelector('#c-rf').value; if (!rf) { L.querySelector('#c-err').textContent = 'Pick who referred them (AT&T, T-Mobile, another customer…).'; L.querySelector('#c-rf').focus(); return; } heard = 'Referred · ' + rf; }
       if (phone && phone.length !== 10) { L.querySelector('#c-err').textContent = 'Phone number should be 10 digits.'; return; }
       const email = L.querySelector('#c-e').value.trim();
       if (!c?.id && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { L.querySelector('#c-err').textContent = email ? 'That email doesn\'t look right. Check it with the customer.' : 'Get the customer\'s email. It\'s required for new customers (receipts and warranty).'; L.querySelector('#c-e').focus(); return; }
