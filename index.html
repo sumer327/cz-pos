@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796253740";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796255517";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -2156,7 +2156,7 @@ const NAV = [
   ['dashboard','Dashboard',0],['customers','Customers',0],['tickets','Tickets',0],['techboard','Tech board',0],['invoices','Invoices',0],['register','Register',0],['inbox','Inbox',0],['buyback','Buyback',0],
   ['inventory','Devices',0],['swappa','Swappa',0],['wholesale','Wholesale',0],['repairs','Repair stock',0],['parts','Parts',0],['quote','Quote',0]
 ];
-const MORE = [['reports','Reports',2],['spotcheck','Stock changes report',2],['eod','End-of-day count',0],['counts','Counts & inventory spot check',0],['transfers','Transfers',0],['closeout','Close out',0],['reghist','Register history',2],['hours','Timesheets',2],['swappasync','Swappa sync',3],['staff','Admin',3]];
+const MORE = [['reports','Reports',2],['spotcheck','Stock changes report',2],['eod','End-of-day count',0],['counts','Counts & inventory spot check',0],['swcalc','Swappa calculator',0],['transfers','Transfers',0],['closeout','Close out',0],['reghist','Register history',2],['hours','Timesheets',2],['swappasync','Swappa sync',3],['staff','Admin',3]];
 const ALIAS = {bblog: 'buyback', invoice: 'invoices', ticket: 'tickets', newticket: 'tickets', customer: 'customers', repair: 'repairs', calls: 'inbox'};
 /* browser Back / Forward: every screen change is a history entry; Back closes an open popup first, and never leaves the POS */
 const NAV_KEYS = ['customerId', 'ticketId', 'deviceId', 'invoiceId', 'q'];
@@ -2344,7 +2344,7 @@ async function renderShell(){
   const views = {clock: viewClock, buyback: viewBuyback, inventory: viewInventory, parts: viewParts, quote: viewQuote, swappa: viewSwappa, offerup: viewOfferup, wholesale: viewWholesale, dashboard: viewDashboard,
     hours: viewHours, staff: viewStaff, tickets: viewTickets, ticket: viewTicket, newticket: viewNewTicket, customers: viewCustomers,
     customer: viewCustomer, search: viewSearch, invoices: viewInvoices, invoice: viewInvoice, eod: viewEod, techboard: viewTechboard, calls: viewInbox, inbox: viewInbox, repairs: viewRepairs, repair: viewRepair,
-    register: viewRegister, closeout: viewCloseout, reghist: viewRegHist, bblog: viewBbLog, reports: viewReports, counts: viewCounts, spotcheck: viewSpotCheck, transfers: viewTransfers, swappasync: viewSwappaSync, appts: viewAppts};
+    register: viewRegister, swcalc: viewSwappaCalc, closeout: viewCloseout, reghist: viewRegHist, bblog: viewBbLog, reports: viewReports, counts: viewCounts, spotcheck: viewSpotCheck, transfers: viewTransfers, swappasync: viewSwappaSync, appts: viewAppts};
   const mainEl = $('#main');
   CUR_VIEW = () => mainEl.isConnected && tok === RENDER_NO ? (views[S.tab] || viewTickets)(mainEl) : null;
   try { await (views[S.tab] || viewTickets)(mainEl); }
@@ -4671,6 +4671,76 @@ function swappaTodo(devs, ships){
   const flagged = devs.filter(d => d.status === 'swappa' && d.swappa?.code && d.swappa.syncOk === false && +d.swappa.price === +d.swappa.syncedPrice)
     .map(d => ({stockNo: d.stockNo, item: `${d.model} ${d.storage || ''}`.trim(), code: d.swappa.code, posPrice: +d.swappa.price, note: d.swappa.syncNote || ''}));
   return {prices, tracks, flagged};
+}
+/* ---------- Swappa calculator (Dec 2 '26, Sam): list price -> what we actually net, and the profit on the cost ----------
+   Same rates as the "Swappa Log & Profit / Fee Calculator (2026)" Cost Calc tab: Swappa 3%, PayPal 5.5625% of the list price,
+   USPS Small Flat Rate $11 / Medium $18; over $675 the label adds insurance: $27 / $33. */
+const SWC = {swappa: 0.03, paypal: 0.055625, ins: 675, ship: {small: [11, 27], medium: [18, 33]}};
+S.swc = S.swc || {list: '', cost: '', box: 'small', custom: ''};
+function viewSwappaCalc(el){
+  const F = S.swc;
+  const num = v => { const n = parseFloat(String(v).replace(/[^0-9.]/g, '')); return isFinite(n) ? n : 0; };
+  const r2 = n => Math.round(n * 100) / 100;
+  const shipFor = (list, box, custom) => box === 'custom' ? num(custom) : SWC.ship[box][list > SWC.ins ? 1 : 0];
+  const calc = () => { const list = num(F.list), cost = num(F.cost), ship = shipFor(list, F.box, F.custom);
+    const sw = r2(list * SWC.swappa), pp = r2(list * SWC.paypal), net = r2(list - sw - pp - ship), profit = r2(net - cost);
+    return {list, cost, ship, sw, pp, net, profit, hasCost: String(F.cost).trim() !== ''}; };
+  /* the list price that makes a given profit, for the box picked */
+  const listFor = (cost, want) => { const k = 1 - SWC.swappa - SWC.paypal; let l = (cost + shipFor(0, F.box, F.custom) + want) / k;
+    if (F.box !== 'custom' && l > SWC.ins) l = (cost + SWC.ship[F.box][1] + want) / k; return Math.ceil(l); };
+  const boxCard = (k, title, sub) => `<button type="button" class="swc-box ${F.box === k ? 'on' : ''}" data-box="${k}" aria-pressed="${F.box === k}"><b>${title}</b><span>${sub}</span></button>`;
+  el.innerHTML = `<style>
+    .swc{max-width:980px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+    @media (max-width:820px){.swc{grid-template-columns:1fr}}
+    .swc-in label{display:block;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+    .swc-money{position:relative}.swc-money span{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:22px;color:var(--muted);pointer-events:none}
+    .swc-money input{font-size:28px;font-weight:700;padding-left:34px;min-height:60px;width:100%;font-variant-numeric:tabular-nums}
+    .swc-boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .swc-box{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-height:64px;padding:10px 12px;border-radius:12px}
+    .swc-box span{font-size:12px;color:var(--muted);font-weight:400}.swc-box.on{border-color:#2563eb;box-shadow:0 0 0 2px #2563eb inset;background:rgba(37,99,235,.08)}
+    .swc-out{border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px}
+    .swc-big{display:flex;flex-direction:column;gap:2px}.swc-big .k{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+    .swc-big .v{font-size:44px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+    .swc-rows{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+    .swc-rows div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+    .swc-rows div.t{font-weight:700}.swc-rows div span:last-child{white-space:nowrap}.swc-rows .m{color:var(--muted)}
+    .swc-tag{display:inline-block;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600}
+  </style>
+  <div class="stack" style="gap:14px"><div style="max-width:980px;margin:0 auto;width:100%"><h2 style="margin:0">Swappa calculator</h2><div class="muted small">Type the list price. It takes off Swappa's fee, PayPal's fee and shipping, and shows what we actually keep.</div></div>
+  <div class="swc">
+    <div class="panel stack swc-in" style="gap:16px">
+      <div><label for="swc-l">Listing price on Swappa</label><div class="swc-money"><span>$</span><input id="swc-l" inputmode="decimal" placeholder="0" value="${esc(F.list)}" autocomplete="off"></div></div>
+      <div><label for="swc-c">What we paid (cost + parts) <span style="text-transform:none;font-weight:400">· optional</span></label><div class="swc-money"><span>$</span><input id="swc-c" inputmode="decimal" placeholder="0" value="${esc(F.cost)}" autocomplete="off"></div></div>
+      <div><label>Shipping box</label><div class="swc-boxes">${boxCard('small', 'Small flat rate', 'Phones · $11')}${boxCard('medium', 'Medium flat rate', 'iPads, some Macs · $18')}${boxCard('custom', 'Custom', 'Type the label cost')}</div>
+        <div id="swc-cf" ${F.box === 'custom' ? '' : 'hidden'} style="margin-top:10px"><div class="swc-money"><span>$</span><input id="swc-x" inputmode="decimal" placeholder="Label cost" value="${esc(F.custom)}" style="font-size:20px;min-height:48px" autocomplete="off"></div></div>
+        <div class="small muted" id="swc-ins" style="margin-top:8px"></div></div>
+      <button id="swc-clear" class="small" style="align-self:flex-start">Clear</button>
+    </div>
+    <div class="panel swc-out" id="swc-out" aria-live="polite"></div>
+  </div></div>`;
+  const draw = () => { const R = calc(), o = $('#swc-out');
+    $('#swc-ins').textContent = F.box === 'custom' ? 'Custom: use the real label price, including insurance if it\'s over $675.' : R.list > SWC.ins ? `Over $675: shipping includes insurance ($${SWC.ship[F.box][1]}).` : `Over $675 the label adds insurance ($${SWC.ship[F.box][1]}).`;
+    if (!R.list) { o.innerHTML = `<div class="swc-big"><span class="k">You keep</span><span class="v muted">$0.00</span></div><p class="muted" style="margin:0">Type a listing price to see the fees, shipping and profit.</p>${R.hasCost ? `<div class="banner small">At this cost: list at <b class="num">${cents(listFor(R.cost, 65))}</b> to make $65, <b class="num">${cents(listFor(R.cost, 100))}</b> to make $100.</div>` : ''}`; return; }
+    const tone = !R.hasCost ? '' : R.profit < 0 ? 'bad' : R.profit < 65 ? 'warn' : R.profit < 100 ? 'acc' : 'ok';
+    const verdict = !R.hasCost ? '' : R.profit < 0 ? 'Loses money' : R.profit < 65 ? 'Under our $65 minimum' : R.profit < 100 ? 'OK · above $65' : 'Good · $100+ profit';
+    const col = {bad: 'var(--bad)', warn: 'var(--warn)', acc: 'var(--acc)', ok: 'var(--ok)'}[tone] || 'inherit';
+    o.innerHTML = `${R.hasCost ? `<div class="swc-big"><span class="k">Profit</span><span class="v" style="color:${col}">${cents(R.profit)}</span><span><span class="swc-tag pill ${tone}">${verdict}</span> <span class="small muted">${R.list ? Math.round(R.profit / R.list * 100) : 0}% of the list price</span></span></div>` : ''}
+      <div class="swc-big"><span class="k">You keep after fees + shipping</span><span class="v" style="${R.hasCost ? 'font-size:30px' : ''}">${cents(R.net)}</span></div>
+      <div class="swc-rows">
+        <div><span>Listing price</span><span>${cents(R.list)}</span></div>
+        <div class="m"><span>Swappa fee (3%)</span><span>−${cents(R.sw)}</span></div>
+        <div class="m"><span>PayPal fee (5.56%)</span><span>−${cents(R.pp)}</span></div>
+        <div class="m"><span>Shipping · ${F.box === 'custom' ? 'custom' : F.box === 'small' ? 'small flat rate' : 'medium flat rate'}${F.box !== 'custom' && R.list > SWC.ins ? ' + insurance' : ''}</span><span>−${cents(R.ship)}</span></div>
+        <div class="t"><span>You keep</span><span>${cents(R.net)}</span></div>
+        ${R.hasCost ? `<div class="m"><span>What we paid</span><span>−${cents(R.cost)}</span></div><div class="t"><span>Profit</span><span style="color:${col}">${cents(R.profit)}</span></div>` : ''}
+      </div>
+      ${R.hasCost ? `<div class="small muted">To make <b>$65</b>, list at <b class="num">${cents(listFor(R.cost, 65))}</b> · to make <b>$100</b>, list at <b class="num">${cents(listFor(R.cost, 100))}</b></div>` : '<div class="small muted">Add what we paid to see the profit.</div>'}`; };
+  const bind = (id, k) => { const i = $(id); i.oninput = () => { F[k] = i.value; draw(); }; };
+  bind('#swc-l', 'list'); bind('#swc-c', 'cost'); bind('#swc-x', 'custom');
+  el.querySelectorAll('[data-box]').forEach(b => b.onclick = () => { F.box = b.dataset.box; el.querySelectorAll('[data-box]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+    $('#swc-cf').hidden = F.box !== 'custom'; if (F.box === 'custom') $('#swc-x').focus(); draw(); });
+  $('#swc-clear').onclick = () => { S.swc = {list: '', cost: '', box: 'small', custom: ''}; viewSwappaCalc(el); };
+  draw(); $('#swc-l').focus();
 }
 async function viewSwappaSync(el){
   if (!can(3)) { el.innerHTML = '<div class="banner warn">Owner only.</div>'; return; }
