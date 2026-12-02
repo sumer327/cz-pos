@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796171274";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796171543";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1355,7 +1355,10 @@ const LiveStore = {
     if (data == null && !allowNull) {
       /* Dec 1 '26: the logged-in person's own PIN no longer works (it was changed, or the person was turned off): lock the screen so they log in with the current PIN */
       const own = S.user && args && (args.p_pin || args.p_actor_pin) && (args.p_pin || args.p_actor_pin) === this.pinFor(S.user);
-      if (own) { this.pinCache.delete(S.user.id); setTimeout(() => { renderLock(); toast('Your PIN changed. Log in again with your current PIN.'); }, 50); throw new Error('Your PIN changed. Log in again with your current PIN.'); }
+      if (own) {   /* only lock if the PIN itself really fails (a call can come back empty for other reasons) */
+        let ok = true; try { const v = await this.sb.rpc('pos_verify_pin', {p_pin: args.p_pin || args.p_actor_pin}); ok = !!v.data; } catch { ok = true; }
+        if (!ok) { this.pinCache.delete(S.user.id); setTimeout(() => { renderLock(); toast('Your PIN changed. Log in again with your current PIN.'); }, 50); throw new Error('Your PIN changed. Log in again with your current PIN.'); }
+      }
       throw new Error('PIN check failed. Lock the screen and enter your PIN again.'); }
     return data; },
   /* ---- speed: stale-while-revalidate cache (Nov 18 '26). A screen gets what was last loaded right away; if it's more than a few
