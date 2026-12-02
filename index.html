@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796175702";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796233082";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -806,10 +806,12 @@ const DemoStore = {
   },
   async setPasscode(emp, store, id, v){ const d = this.db(); const t = d.tickets.find(x => x.id === id); v = (v || '').trim().slice(0, 100) || '';
     t.passcode = v; t.updatedAt = now(); t.comments.unshift({id: uid(), at: now(), who: emp.id, text: !v ? 'Passcode removed' : isPattern(v) ? 'Pattern lock saved' : 'Passcode saved', pub: false, sys: true}); this.save(d); return t; },
+  async uploadTicketPhoto(ticketId, blob){ return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }); },
+  async photoUrls(paths){ return Object.fromEntries(paths.map(p => [p, p])); },
   async deleteComment(emp, store, id, cid){ const d = this.db(); const t = d.tickets.find(x => x.id === id); const c = t.comments.find(x => x.id === cid); if (!c || c.sys || c.pub) throw new Error("That note can't be deleted."); if (c.who !== emp.id && RANK[emp.role] < 2) throw new Error('Only the person who wrote it or a manager can delete this note.'); t.comments = t.comments.filter(x => x.id !== cid); this.save(d); return t; },
-  async addComment(emp, store, id, text, pub){
+  async addComment(emp, store, id, text, pub, photos){
     const d = this.db(); const t = d.tickets.find(x => x.id === id);
-    t.comments.unshift({id: uid(), at: now(), who: emp.id, text, pub}); t.updatedAt = now(); this.save(d); return t;
+    t.comments.unshift({id: uid(), at: now(), who: emp.id, text, pub, ...(photos?.length ? {photos} : {})}); t.updatedAt = now(); this.save(d); return t;
   },
   async partDamaged(emp, store, id, idx, who, note){ const d = this.db(); const t = d.tickets.find(x => x.id === id); const pu = t?.partsUsed?.[idx]; if (!pu) throw new Error('Part not found on the ticket.');
     Object.assign(pu, {damaged: true, damagedBy: who, damagedNote: note, damagedAt: now()}); t.comments.unshift({id: uid(), at: now(), who: emp.id, text: `Part damaged: ${pu.name} (${cents(+pu.cost || 0)}) · ${staffName(who)} · ${note}`, pub: false, sys: true});
@@ -1476,7 +1478,11 @@ const LiveStore = {
   async deleteTicket(emp, store, id, reason){ const r = await this.rpc('pos_delete_ticket', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason}); this.cT.delete(id); return r; },
   async setPasscode(emp, store, id, v){ const r = await this.rpc('pos_set_passcode', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_passcode: v || ''}); this.keep(this.cT, [r]); return r; },
   async deleteComment(emp, store, id, cid){ return this.rpc('pos_ticket_comment_delete', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_comment: cid}); },
-  async addComment(emp, store, id, text, pub){ return this.rpc('pos_ticket_comment', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_text: text, p_pub: pub}); },
+  async addComment(emp, store, id, text, pub, photos){ return this.rpc('pos_ticket_comment', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_text: text, p_pub: pub, ...(photos?.length ? {p_photos: photos} : {})}); },
+  /* Dec 2 '26: ticket note photos live in the private "ticket-photos" bucket as <ticket id>/<name>.jpg; shown through 1-hour signed links */
+  async uploadTicketPhoto(ticketId, blob){ const path = `${ticketId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const {error} = await this.sb.storage.from('ticket-photos').upload(path, blob, {contentType: 'image/jpeg', upsert: false}); if (error) throw new Error('Photo upload failed: ' + error.message); return path; },
+  async photoUrls(paths){ if (!paths.length) return {}; const {data, error} = await this.sb.storage.from('ticket-photos').createSignedUrls(paths, 3600); if (error) return {}; return Object.fromEntries((data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl])); },
   async partDamaged(emp, store, id, idx, who, note){ const r = await this.rpc('pos_part_damaged', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_idx: idx, p_who: who, p_note: note}); this.keep && this.cT && this.keep(this.cT, [r]); return r; },
   async useTicketPart(emp, store, id, partId, opts = {}){   /* v95: with rma, one call pulls the part and puts the one that came out on the RMA list with the reason */
     return opts.rma ? this.rpc('pos_ticket_part_rma', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_part: partId, p_reason: opts.reason || ''})
@@ -2603,10 +2609,13 @@ async function viewTicket(el){
     <div class="panel stack">
       <h3>Notes</h3>
       <div class="field" style="margin:0"><label class="label" for="t-note">Add a note to this ticket <span class="muted" style="text-transform:none;letter-spacing:0">(staff only, the customer never sees it)</span></label><textarea id="t-note" rows="3" placeholder="What was done, what the customer said, what's next"></textarea></div>
-      <div class="row"><button class="primary" id="t-addnote" style="min-height:44px">Add note</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="primary" id="t-addnote" style="min-height:44px">Add note</button>
+        <label class="btn" style="min-height:44px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:0 14px">📷 Add photos<input type="file" id="t-photo" accept="image/*" multiple style="display:none"></label>
+        <span class="small muted" id="t-photo-n"></span></div>
+      <div id="t-photo-prev" class="row" style="gap:6px;flex-wrap:wrap"></div>
       <span class="label">Ticket history</span>
       ${pullNow ? '<div class="small muted" id="t-rsnotes">Loading the notes from RepairShopr…</div>' : t.rsId && !t.comments.length ? '<div class="small muted">RepairShopr has no notes on this ticket.</div>' : ''}
-      <div class="timeline" style="max-height:440px;overflow:auto">${t.comments.map(m => `<div class="c ${m.pub ? 'pub' : ''}"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'RepairShopr'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}${m.pub ? ' · <b style="color:var(--accent)">to customer</b>' : ''}${!m.sys && !m.pub && m.id && (m.who === S.user?.id || can(2)) ? ` · <button type="button" data-cdel="${esc(m.id)}" class="small" style="min-height:0;padding:0 6px;border:0;background:none;color:var(--muted);text-decoration:underline">Delete</button>` : ''}</div><div${m.sys ? ' class="muted"' : ''}>${esc(m.text)}</div></div>`).join('')}</div>
+      <div class="timeline" style="max-height:440px;overflow:auto">${t.comments.map(m => `<div class="c ${m.pub ? 'pub' : ''}"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'RepairShopr'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}${m.pub ? ' · <b style="color:var(--accent)">to customer</b>' : ''}${!m.sys && !m.pub && m.id && (m.who === S.user?.id || can(2)) ? ` · <button type="button" data-cdel="${esc(m.id)}" class="small" style="min-height:0;padding:0 6px;border:0;background:none;color:var(--muted);text-decoration:underline">Delete</button>` : ''}</div>${m.text ? `<div${m.sys ? ' class="muted"' : ''}>${esc(m.text)}</div>` : ''}${Array.isArray(m.photos) && m.photos.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">${m.photos.map(ph => `<a data-tph="${esc(ph)}" target="_blank" rel="noopener" style="display:block;width:84px;height:84px;border-radius:8px;overflow:hidden;background:var(--soft,#eee)"><img alt="Ticket photo" style="width:100%;height:100%;object-fit:cover"></a>`).join('')}</div>` : ''}</div>`).join('')}</div>
     </div>
     <div class="panel stack">
       <h3>Communication to customer</h3>
@@ -2734,7 +2743,26 @@ Cellular Zone ${esc(STORES[t.store] || '')}</textarea>
   el.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { const m = t.comments.find(x => x.id === b.dataset.cdel);
     sheet(`<h3>Delete this note?</h3><div class="small" style="white-space:pre-wrap;background:var(--soft);border-radius:var(--r);padding:10px">${esc(m?.text || '')}</div><div class="small muted">It comes off the ticket. A copy stays in the activity log.</div><div class="row" style="gap:8px"><button class="primary" id="cd-go">Delete note</button><button data-close>Keep it</button></div>`,
       (L, close) => L.querySelector('#cd-go').onclick = async e => { e.target.disabled = true; try { await Store.deleteComment(S.user, S.store, t.id, b.dataset.cdel); close(); toast('Note deleted'); viewTicket(el); } catch (err) { toast(err.message); e.target.disabled = false; } }); });
-  $('#t-addnote').onclick = async () => { const v = $('#t-note').value.trim(); if (!v) { toast('Type the note first.'); return; } await Store.addComment(S.user, S.store, t.id, v, false); viewTicket(el); };
+  /* note photos: shrink to 1600px JPEG in the browser (phone photos are 3-6 MB), upload, then save the note with their paths */
+  let notePics = [];
+  const shrink = f => new Promise((res, rej) => { const u = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(new Error('Couldn\'t read that photo.')), 'image/jpeg', 0.82); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error(`Couldn't read ${f.name}. Use a JPG or PNG.`)); }; im.src = u; });
+  const drawPics = () => { $('#t-photo-n').textContent = notePics.length ? `${notePics.length} photo${notePics.length === 1 ? '' : 's'} will be added with the note` : '';
+    $('#t-photo-prev').innerHTML = notePics.map((p, i) => `<div style="position:relative;width:64px;height:64px"><img src="${p.url}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px"><button type="button" data-prm="${i}" aria-label="Remove photo" style="position:absolute;top:-6px;right:-6px;min-height:0;width:22px;height:22px;padding:0;border-radius:50%;font-size:12px">✕</button></div>`).join('');
+    $('#t-photo-prev').querySelectorAll('[data-prm]').forEach(b => b.onclick = () => { URL.revokeObjectURL(notePics[+b.dataset.prm].url); notePics.splice(+b.dataset.prm, 1); drawPics(); }); };
+  $('#t-photo').onchange = async e => { const fs = [...e.target.files]; e.target.value = '';
+    for (const f of fs) { if (notePics.length >= 10) { toast('Up to 10 photos per note.'); break; } try { const b = await shrink(f); notePics.push({blob: b, url: URL.createObjectURL(b)}); } catch (er) { toast(er.message); } }
+    drawPics(); };
+  $('#t-addnote').onclick = async () => { const v = $('#t-note').value.trim(); if (!v && !notePics.length) { toast('Type the note or add a photo first.'); return; }
+    const btn = $('#t-addnote'); btn.disabled = true; btn.textContent = notePics.length ? 'Uploading photos…' : 'Saving…';
+    try { const paths = []; for (const p of notePics) paths.push(await Store.uploadTicketPhoto(t.id, p.blob));
+      await Store.addComment(S.user, S.store, t.id, v, false, paths); notePics = []; viewTicket(el); }
+    catch (er) { toast(er.message); btn.disabled = false; btn.textContent = 'Add note'; } };
+  /* fill in the photo thumbnails (signed links, 1 hour) */
+  (async () => { const as = [...el.querySelectorAll('[data-tph]')]; if (!as.length) return; const m = await Store.photoUrls([...new Set(as.map(a => a.dataset.tph))]).catch(() => ({}));
+    as.forEach(a => { const u = m[a.dataset.tph]; if (u) { a.href = u; a.querySelector('img').src = u; } }); })();
   renderThread($('#t-ghl'), t.store, c);
   el.querySelectorAll('[data-rmlo]').forEach(b => b.onclick = () => { const x = myRma.find(y => y.id === b.dataset.rmlo); binLabelSheet('RMA', {name: x.name, device: t.device, reason: x.reason, ticket: t.number, store: x.store, by: x.by, at: x.at}); });
   el.querySelectorAll('[data-rflo]').forEach(b => b.onclick = () => { const x = myRf.find(y => y.id === b.dataset.rflo); binLabelSheet('REFURB', {name: x.model, device: t.device, reason: x.reason, ticket: t.number, store: x.store, by: x.by, at: x.at}); });
