@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796172055";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796175702";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1393,7 +1393,8 @@ const LiveStore = {
   async devices(){ return this.swr('devices', async () => { const {data, error} = await this.sb.from('devices_v').select('*').order('createdAt', {ascending: false}).limit(2000); if (error) throw error; return data; }); },
   async buyback(id){ const {data} = await this.sb.from('buybacks_v').select('*').eq('id', id).maybeSingle(); if (data && !data.payoutTo) data.payoutTo = data.seller?.payoutTo || ''; return data; },
   async overrideRequest(emp, store, what, why){ const r = await this.rpc('pos_override_request', {p_pin: this.pinFor(emp), p_store: store, p_what: what, p_reason: why}); if (!r?.id) throw new Error('Couldn\'t ask for a code. Lock the screen and log in again.');
-    const {data, error} = await this.sb.functions.invoke('approvals-alert', {body: {kind: 'request', id: r.id}}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return r; },
+    /* Dec 1 '26: if Slack can't be reached the request still exists, so still switch the pad to the 6-digit code (Sam can get it another way) */
+    try { const {data, error} = await this.sb.functions.invoke('approvals-alert', {body: {kind: 'request', id: r.id}}); if (error || data?.error) r.slackFail = true; } catch { r.slackFail = true; } return r; },
   async overrideLog(approver, store, what, why, by){ const r = await this.rpc('pos_override_log', {p_pin: this.pinFor(approver), p_store: store, p_what: what, p_reason: why || '', p_by: by}); if (r?.id) await this.sb.functions.invoke('approvals-alert', {body: {kind: 'used', id: r.id}}).catch(() => {}); return r; },
   async payoutAlert(id){ const {data, error} = await this.sb.functions.invoke('payout-alert', {body: {buybackId: id}}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
   async buybackPayoutEdit(emp, store, id, payout, split, to, reason){ return this.rpc('pos_buyback_payout_edit', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_payout: payout, p_split: payout === 'Split' ? split : null, p_to: to || '', p_reason: reason || ''}); },
@@ -1683,9 +1684,9 @@ function askPin(title, needRank = 0){
         ask && (ask.onclick = async () => {
           const w = why(); if (!w) { L.querySelector('#pe').textContent = 'Write why first (above), so Sam or Josh can decide.'; L.querySelector('#ap-why').focus(); return; }
           ask.disabled = true; ask.textContent = 'Sending…';
-          try { await Store.overrideRequest(S.user, S.store, title, w);
+          try { const rq = await Store.overrideRequest(S.user, S.store, title, w);
             codeMode = true; len = 6; pin = ''; draw();
-            L.querySelector('#ap-hint').innerHTML = '<b>Sent to Sam and Josh.</b> When they approve, they\'ll give you a 6-digit code. Type it here (it works once, for 15 minutes).';
+            L.querySelector('#ap-hint').innerHTML = rq?.slackFail ? '<b>Asked, but Slack didn\'t go through: call or text Sam or Josh.</b> Type the 6-digit code they give you here (it works once, for 15 minutes).' : '<b>Sent to Sam and Josh.</b> When they approve, they\'ll give you a 6-digit code. Type it here (it works once, for 15 minutes).';
             ask.textContent = 'Asked. Waiting for the code';
           } catch (er) { L.querySelector('#pe').textContent = er.message; ask.disabled = false; ask.textContent = 'No manager here? Ask Sam or Josh for a one-time code'; }
         });
