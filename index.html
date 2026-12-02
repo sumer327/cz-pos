@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796233082";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796242768";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8593,11 +8593,18 @@ async function viewRepDash(el){
         const what = i => esc((i.lines || []).map(l => l.desc).filter(Boolean).join(', ').slice(0, 90) || 'Sale');
         return `<section class="dp"><header><h3>Rung up today</h3><span class="chip">${todayInv.length} · ${money(tot)}</span></header>
         <ul class="ds-list clk">${todayInv.map(i => `<li data-inv="${i.id}"><span class="muted small num" style="min-width:58px">${fmtTime(i.at)}</span> <span class="grow">#${i.number} ${i.customerId ? esc(C[i.customerId]?.name || '') + ' · ' : ''}${what(i)}<span class="muted small"> · ${esc(payParts(i).map(p => p.method).filter(Boolean).join(' + '))}${i.by ? ' · ' + esc(staffName(i.by).split(' ')[0]) : ''}</span></span> <b class="num" style="white-space:nowrap">${i.paid === false ? '<span class="pill warn">not paid</span> ' : ''}${money(+i.total || 0)}</b></li>`).join('') || '<li class="muted">Nothing rung up yet today.</li>'}</ul></section>`; })()}
+      ${(() => { /* Dec 2 '26 (Sam): the devices bought today at this store: time, what, what we paid, where the seller came from */
+        const bt = [...bbSt].sort((a, b) => new Date(b.at) - new Date(a.at)), paidT = bt.reduce((a, b) => a + (+b.paid || 0), 0);
+        const what = b => { const d = dv[b.deviceId]; return esc(d ? [d.model, d.storage, d.carrier].filter(Boolean).join(' ') : 'Device'); };
+        const from = b => esc(heardLabel(b.seller || {}) || 'not asked');
+        return `<section class="dp"><header><h3>Bought today</h3><span class="chip">${bt.length} · ${money(paidT)}</span></header>
+        <ul class="ds-list clk">${bt.map(b => `<li data-bbt="${b.id}" data-dv="${b.deviceId || ''}"><span class="muted small num" style="min-width:58px">${fmtTime(b.at)}</span> <span class="grow">${what(b)}${dv[b.deviceId]?.stockNo ? ` <span class="muted small">#${dv[b.deviceId].stockNo}</span>` : ''}<span class="muted small"> · from: ${from(b)}${b.by ? ' · ' + esc(staffName(b.by).split(' ')[0]) : ''}</span></span> <b class="num" style="white-space:nowrap">${money(b.paid)}</b></li>`).join('') || '<li class="muted">Nothing bought yet today.</li>'}</ul></section>`; })()}
     </div>
   </div>`;
   el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { D.open = D.open === b.dataset.cat ? null : b.dataset.cat; viewRepDash(el); });
   el.querySelectorAll('[data-t]').forEach(x => x.onclick = () => go('ticket', {ticketId: x.dataset.t}));
   el.querySelectorAll('[data-inv]').forEach(x => x.onclick = () => go('invoice', {invoiceId: x.dataset.inv}));
+  el.querySelectorAll('[data-bbt]').forEach(x => x.onclick = () => buybackRecordSheet(x.dataset.bbt, x.dataset.dv || null));
   el.querySelectorAll('[data-act]').forEach(x => x.onclick = () => { const [k, v, sub] = x.dataset.act.split(':');
     if (k === 't') go('ticket', {ticketId: v}); else if (k === 'r') go('repair', {deviceId: v}); else { if (sub) S.sw.tab = sub; go(v); } });
   $('#od-owner') && ($('#od-owner').onclick = () => { S.dashMode = 'owner'; viewDashboard(el); });
