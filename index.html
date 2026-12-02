@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796246466";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796251572";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -387,6 +387,7 @@ const payToLabel = p => p + (p === 'Cash App' ? ' $cashtag or phone' : p === 'Pa
 const dqOf = (p, st) => p?.dqs && p.dqs[st] != null && p.dqs[st] !== '' ? +p.dqs[st] : 0;   /* desired qty at a store (no DQ set there = 0; never borrow another store's) */
 const PART_KINDS = ['Screen', 'Battery', 'Charging port', 'Rear camera', 'Camera lens', 'Flex cable', 'Back glass', 'Housing', 'Small part', 'Other'];
 const partBrand = n => /^iphone/i.test(n) ? 'iPhone' : /^(galaxy|samsung|s\d|note)/i.test(n) ? 'Samsung' : /^ipad/i.test(n) ? 'iPad' : /playstation|xbox|switch/i.test(n) ? 'Console' : 'Other';
+const SPOT_COUNT_DAYS = ['2026-12-03'];   /* Dec 2 '26 (Sam): inventory spot check day(s), every store */
 const isSmallPart = p => !(p.kind === 'Screen' || isScreenPart(p) && !/batter|charg|port|camera|lens|flex/i.test(p.name));
 const isScreenPart = p => /screen|lcd|oled|xo7|x07|aq7|incell|digitizer|display/i.test(p.name + ' ' + (p.kind || ''));
 const isGlassOnly = txt => /glass only/i.test(txt || '');
@@ -2155,7 +2156,7 @@ const NAV = [
   ['dashboard','Dashboard',0],['customers','Customers',0],['tickets','Tickets',0],['techboard','Tech board',0],['invoices','Invoices',0],['register','Register',0],['inbox','Inbox',0],['buyback','Buyback',0],
   ['inventory','Devices',0],['swappa','Swappa',0],['wholesale','Wholesale',0],['repairs','Repair stock',0],['parts','Parts',0],['quote','Quote',0]
 ];
-const MORE = [['reports','Reports',2],['spotcheck','Inventory spot check',2],['eod','End-of-day count',0],['counts','Counts & parts check',0],['transfers','Transfers',0],['closeout','Close out',0],['reghist','Register history',2],['hours','Timesheets',2],['swappasync','Swappa sync',3],['staff','Admin',3]];
+const MORE = [['reports','Reports',2],['spotcheck','Stock changes report',2],['eod','End-of-day count',0],['counts','Counts & inventory spot check',0],['transfers','Transfers',0],['closeout','Close out',0],['reghist','Register history',2],['hours','Timesheets',2],['swappasync','Swappa sync',3],['staff','Admin',3]];
 const ALIAS = {bblog: 'buyback', invoice: 'invoices', ticket: 'tickets', newticket: 'tickets', customer: 'customers', repair: 'repairs', calls: 'inbox'};
 /* browser Back / Forward: every screen change is a history entry; Back closes an open popup first, and never leaves the POS */
 const NAV_KEYS = ['customerId', 'ticketId', 'deviceId', 'invoiceId', 'q'];
@@ -4349,7 +4350,7 @@ async function viewSpotCheck(el){
   el.innerHTML = '<div class="panel"><p class="muted">Loading the spot check…</p></div>';
   let D, parts = [], prods = [];
   try { [D, parts, prods] = await Promise.all([Store.spotCheck(F.store, F.day), Store.parts().catch(() => []), Store.products().catch(() => [])]); }
-  catch (e) { el.innerHTML = `<div class="panel"><h2>Inventory spot check</h2><p class="err">${esc(e.message)}</p></div>`; return; }
+  catch (e) { el.innerHTML = `<div class="panel"><h2>Stock changes report</h2><p class="err">${esc(e.message)}</p></div>`; return; }
   if (!D) { el.innerHTML = '<div class="panel"><p class="err">Sign in again to load the spot check.</p></div>'; return; }
   const t0 = new Date(F.day + 'T00:00:00'), t1 = new Date(t0.getTime() + 86400000), inDay = x => x && new Date(x) >= t0 && new Date(x) < t1;
   const who = id => id ? staffName(id) : '—', qtyNow = (list, id) => list.find(p => p.id === id)?.qty?.[F.store];
@@ -4394,7 +4395,7 @@ async function viewSpotCheck(el){
   const order = {bad: 0, warn: 1, info: 2}; flags.sort((a, b) => order[a.lvl] - order[b.lvl]);
   el.innerHTML = `<div class="stack">
     <div class="panel stack">
-      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2>Inventory spot check</h2>
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2>Stock changes report</h2>
         <div class="row" style="gap:6px;flex-wrap:wrap">${can(2) ? `<select id="sp-st" style="width:auto">${Object.entries(STORES).map(([k, v]) => `<option value="${k}" ${k === F.store ? 'selected' : ''}>${v}</option>`).join('')}</select>` : `<b>${STORES[F.store]}</b>`}
           <button id="sp-prev" aria-label="Previous day">‹</button><input type="date" id="sp-day" value="${F.day}" max="${dayKey(new Date())}" style="width:auto"><button id="sp-next" aria-label="Next day" ${F.day >= dayKey(new Date()) ? 'disabled' : ''}>›</button></div></div>
       <p class="small muted" style="margin:0">Everything that changed ${STORES[F.store]}'s parts and accessories on ${new Date(F.day + 'T12:00').toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'})}, next to the ticket or sale that explains it. Check the red flags, then spot-count a few of the parts that moved.${tracked ? '' : ' <b>Exact stock tracking started ' + (D.tracking ? fmtDate(D.tracking) + ' ' + fmtTime(D.tracking) : 'today') + ':</b> before that this page works from tickets and sales only.'}</p>
@@ -4421,7 +4422,7 @@ async function viewCounts(el){
   /* stock-tracked accessories (glass, lens protectors, cables…) are checked here too, in their own sections */
   const accGroup = p => /privacy/i.test(p.name) ? 'Privacy glass' : /lens protector/i.test(p.name) ? 'Lens protectors' : /tempered|glass protector|screen protector/i.test(p.name) ? (/ipad/i.test(p.name) ? 'iPad glass' : /galaxy|samsung|\blg\b/i.test(p.name) ? 'Android glass' : 'Tempered glass') : /cable|adapter|charger/i.test(p.name) ? 'Cables & chargers' : 'Other';
   const accs = prods.filter(p => p.maintainStock && !p.disabled && ((p.qty?.[S.store] || 0) > 0 || +(p.dqs?.[S.store] || 0) > 0)).map(p => ({...p, acc: true, kind: accGroup(p)}));
-  const parts = [...allParts.filter(isSmallPart).sort((x, y) => (x.sort ?? 1e9) - (y.sort ?? 1e9) || x.name.localeCompare(y.name)), ...accs.sort((x, y) => x.kind.localeCompare(y.kind) || x.name.localeCompare(y.name))];
+  let parts = [...allParts.filter(isSmallPart).sort((x, y) => (x.sort ?? 1e9) - (y.sort ?? 1e9) || x.name.localeCompare(y.name)), ...accs.sort((x, y) => x.kind.localeCompare(y.kind) || x.name.localeCompare(y.name))];
   const today = dayKey(new Date()); const mine = counts.filter(c => c.store === S.store);
   const phonesDone = mine.find(c => c.kind === 'phones' && dayKey(c.at) === today), partsDone = mine.find(c => c.kind === 'parts' && dayKey(c.at) === today);
   const onHand = devs.filter(d => d.store === S.store && !['sold','atlas'].includes(d.status) && !d.transferId);
@@ -4448,12 +4449,24 @@ async function viewCounts(el){
     return;
   }
   /* small parts: blind count, one section at a time. The POS number is only shown after saving. */
-  const secOf = p => p.acc ? 'Accessories · ' + p.kind : partBrand(p.name) + ' · ' + (p.kind || 'Other');
-  const secs = [...new Set(parts.map(secOf))];
+  let secOf = p => p.acc ? 'Accessories · ' + p.kind : partBrand(p.name) + ' · ' + (p.kind || 'Other');
+  /* Dec 2 '26 (Sam): scheduled INVENTORY SPOT CHECK (all stores): screens, back glass, small parts, and glass / adapters / cables. Blind count, section by section. */
+  const spotToday = SPOT_COUNT_DAYS.includes(dayKey(new Date()));
+  const stocked = p => (+(p.qty?.[S.store] || 0)) !== 0 || +(p.dqs?.[S.store] || 0) > 0;
+  const spotGrp = p => p.acc ? 'Glass, adapters & cables' : p.kind === 'Screen' ? 'Screens' : p.kind === 'Back glass' ? 'Back glass' : 'Small parts';
+  const spotSec = p => spotGrp(p) + ' · ' + (p.acc ? p.kind : p.kind === 'Screen' || p.kind === 'Back glass' ? partBrand(p.name) : partBrand(p.name) + ' ' + (p.kind || 'Other').toLowerCase());
+  const SPOT_G = ['Screens', 'Back glass', 'Small parts', 'Glass, adapters & cables'];
+  const spotList = [...allParts.filter(stocked).sort((x, y) => (x.sort ?? 1e9) - (y.sort ?? 1e9) || x.name.localeCompare(y.name)),
+    ...accs.filter(p => /tempered|glass protector|screen protector|privacy|lens protector|cable|adapter|charger|usb|lightning/i.test(p.name)).sort((x, y) => x.kind.localeCompare(y.kind) || x.name.localeCompare(y.name))];
+  const spotSecs = [...new Set(spotList.map(spotSec))].sort((a, b) => SPOT_G.indexOf(a.split(' · ')[0]) - SPOT_G.indexOf(b.split(' · ')[0]));
+  const spotCountsToday = counts.filter(c => c.kind === 'parts' && c.store === S.store && dayKey(c.at) === dayKey(new Date()));
+  const spotDone = sec => { const ids = new Set(spotList.filter(p => spotSec(p) === sec).map(p => p.id)); return spotCountsToday.some(c => (c.items || []).some(i => ids.has(i.id))); };
+  if (S.cnt?.spot) { parts = spotList; secOf = spotSec; }
+  const secs = S.cnt?.spot ? spotSecs : [...new Set(parts.map(secOf))];
   const pCounts = counts.filter(c => c.kind === 'parts' && c.store === S.store);
   const weekAgo = Date.now() - 7 * 864e5;
   const lastFor = sec => { const ids = new Set(parts.filter(p => secOf(p) === sec).map(p => p.id)); return pCounts.find(c => (c.items || []).some(i => ids.has(i.id))); };
-  const doneWeek = secs.filter(x => { const l = lastFor(x); return l && new Date(l.at) > weekAgo; });
+  const doneWeek = S.cnt?.spot ? secs.filter(spotDone) : secs.filter(x => { const l = lastFor(x); return l && new Date(l.at) > weekAgo; });
   const nextSec = secs.find(x => !doneWeek.includes(x)) || secs[0];
   if (S.cnt?.kind === 'partsDone') {
     const R = S.cnt.result, off = R.items.filter(i => i.counted !== i.expected);
@@ -4464,14 +4477,14 @@ async function viewCounts(el){
           ${off.map(i => `<tr><td>${esc(i.name)}</td><td class="r num">${i.expected}</td><td class="r num">${i.counted}</td><td class="r num" style="color:var(--bad)">${i.counted - i.expected > 0 ? '+' : ''}${i.counted - i.expected}</td></tr>`).join('')}</tbody></table></div>` : ''}
         <div class="row">${secs.some(x => x !== R.sec && !doneWeek.includes(x)) ? `<button class="primary" id="pc-next">Count next: ${esc(nextSec)}</button>` : ''}<button id="pc-done">Done</button></div></div></div>`;
     $('#back').onclick = $('#pc-done').onclick = () => { S.cnt = null; viewCounts(el); };
-    $('#pc-next') && ($('#pc-next').onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: nextSec}; viewCounts(el); });
+    $('#pc-next') && ($('#pc-next').onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: nextSec, spot: S.cnt.spot}; viewCounts(el); });
     return;
   }
   if (S.cnt?.kind === 'parts') {
     const C = S.cnt.counted; const sec = secs.includes(S.cnt.sec) ? S.cnt.sec : nextSec; S.cnt.sec = sec;
     const list = parts.filter(p => secOf(p) === sec);
     const filled = () => list.filter(p => C[p.id] !== undefined && C[p.id] !== '').length;
-    el.innerHTML = `<div class="stack"><div class="crumb"><a id="back">Counts</a><span class="muted">›</span><b>Small parts check · ${STORES[S.store]}</b></div>
+    el.innerHTML = `<div class="stack"><div class="crumb"><a id="back">Counts</a><span class="muted">›</span><b>${S.cnt.spot ? 'Inventory spot check' : 'Small parts check'} · ${STORES[S.store]}</b></div>
       <div class="statusbar" role="group" aria-label="Section" style="flex-wrap:wrap">${secs.map(x => `<button data-sec="${esc(x)}" aria-pressed="${x === sec}">${doneWeek.includes(x) ? '✓ ' : ''}${esc(x)}</button>`).join('')}</div>
       <div class="panel stack"><h2>${esc(sec)}</h2>
         <p class="muted small" style="margin:0">Count what's on the shelf and type it in. Type 0 if there are none. The POS number shows after you save, so count, don't guess. Press Enter to jump to the next box.</p>
@@ -4492,13 +4505,18 @@ async function viewCounts(el){
       const btn = $('#pc-save'); btn.disabled = true;
       try { const row = await Store.saveCount(S.user, S.store, {kind: 'parts', items: list.map(p => ({id: p.id, name: p.name, expected: p.qty[S.store] || 0, counted: +C[p.id]}))});
         list.forEach(p => delete C[p.id]);
-        S.cnt = {kind: 'partsDone', result: {sec, items: row?.items || []}}; viewCounts(el); }
+        S.cnt = {kind: 'partsDone', spot: S.cnt.spot, result: {sec, items: row?.items || []}}; viewCounts(el); }
       catch (e) { btn.disabled = false; $('#pc-e').textContent = e.message; }
     };
     return;
   }
   const inTransit = trs.filter(t => t.status === 'transit' && (t.to === S.store || t.from === S.store));
-  el.innerHTML = `<div class="stack">
+  const spotPanel = !spotToday ? '' : `<div class="panel stack" style="border:2px solid var(--acc)"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2>📋 Inventory spot check · today</h2><span class="pill ${spotSecs.every(spotDone) ? 'ok' : 'warn'}">${spotSecs.filter(spotDone).length} of ${spotSecs.length} sections done</span></div>
+      <p class="muted small" style="margin:0">Count every screen, back glass, small part (ports, batteries, flexes, cameras) and the tempered glass, adapters and cables on the shelf. One section at a time; the POS number only shows after you save, so count, don't guess. Type 0 if there are none. Nothing on the shelf changes: a manager reviews anything that's off.</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">${SPOT_G.map(g => { const ss = spotSecs.filter(x => x.startsWith(g + ' · ')); if (!ss.length) return ''; const dn = ss.filter(spotDone).length, nx = ss.find(x => !spotDone(x));
+        return `<div class="stat"><span class="label">${esc(g)}</span><span class="v">${dn} / ${ss.length}</span><span class="small muted">${spotList.filter(p => spotGrp(p) === g).length} items</span>
+          <button data-spot="${esc(nx || ss[0])}" class="${nx ? 'primary' : ''}" style="margin-top:6px">${nx ? 'Count ' + esc(nx.split(' · ')[1]) : '✓ Done · count again'}</button></div>`; }).join('')}</div></div>`;
+  el.innerHTML = `<div class="stack">${spotPanel}
     <div class="grid g2">
       <div class="panel stack"><h2>Phones · every day</h2>
         <p class="muted small" style="margin:0">The system already knows what should be here: every buy adds a phone, every sale, Swappa sale, Atlas shipment and transfer removes one. You only confirm each phone is physically here.</p>
@@ -4519,6 +4537,7 @@ async function viewCounts(el){
     </tbody></table></div></div></div>`;
   $('#ct-ph').onclick = () => { S.cnt = {kind: 'phones', seen: new Set(), extra: []}; viewCounts(el); };
   $('#ct-pt').onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: nextSec}; viewCounts(el); };
+  el.querySelectorAll('[data-spot]').forEach(b => b.onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: b.dataset.spot, spot: true}; viewCounts(el); });
   mismatchReport($('#mm-box'), [...allParts, ...accs], counts, () => viewCounts(el));
   writeOffReport($('#wo-box'));
 }
@@ -5117,7 +5136,8 @@ async function viewEod(el){
   const SCREEN_CHECK_SKIP = ['2026-11-29'];
   const todayCT = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Chicago'});
   const SCREEN_CHECK_EXTRA = ['2026-12-02'];   /* the make-up night for Nov 29 (Wednesday) */
-  const weekly = (sunday && !SCREEN_CHECK_SKIP.includes(todayCT)) || SCREEN_CHECK_EXTRA.includes(todayCT) || !!E.weekly;
+  /* Dec 2 '26 (Sam): end-of-day is phones only, every store, every night. Screens, back glass, small parts and accessories are counted in the inventory spot check. */
+  const weekly = false; void SCREEN_CHECK_SKIP; void SCREEN_CHECK_EXTRA;
   if (!weekly && E.open !== 'phones') E.open = 'phones';
   const SECT = [['In the safe (for sale, to list, on Swappa, pending)', d => ['hot', 'tolist', 'testing', 'swappa'].includes(d.status)], ['Repair stock', d => d.status === 'repair'], ['Wholesale (waiting to ship)', d => d.status === 'wholesale']];
   /* same order as the shelf / the Parts Inventory sheet */
@@ -5130,7 +5150,7 @@ async function viewEod(el){
   el.innerHTML = `<div class="stack">
     <div class="row" style="justify-content:space-between"><h2>End-of-day count · ${STORES[S.store]}</h2><span class="muted">${new Date().toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'})}</span></div>
     <div class="row" style="gap:8px;align-items:center"><div class="banner small" style="flex:1">Count what's physically here. If a number doesn't match the POS, it asks you to count that one again.${E.again ? ' <b>Recount: your last numbers are filled in.</b>' : ''}</div>${hist.length ? '<button id="eo-past" class="small">Past counts ↓</button>' : ''}</div>
-    ${weekly ? `<div class="banner warn small"><b>${sunday ? 'Sunday' : 'Weekly'} screen check.</b> Count the phones, then every screen and both bins. This is how we see how close the POS is to the shelf. Goal: 0 off.</div>` : `<div class="row small muted" style="gap:8px;align-items:center">Weeknights: phones only. Screens and bins are counted on Sunday.${can(2) ? ' <button id="eo-weekly" class="small" style="min-height:30px;padding:2px 10px">Manager: do the screen check now</button>' : ''}</div>`}
+    ${weekly ? `<div class="banner warn small"><b>${sunday ? 'Sunday' : 'Weekly'} screen check.</b> Count the phones, then every screen and both bins. This is how we see how close the POS is to the shelf. Goal: 0 off.</div>` : `<div class="row small muted" style="gap:8px;align-items:center">Phones only. Screens, back glass, small parts and accessories are counted in the inventory spot check (Counts page).</div>`}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
       ${[['phones', '1 · Phones', `${nC} of ${nP} checked`, nC === nP], ...(weekly ? [['parts', '2 · Screens', `${nE} of ${nS} counted`, nE === nS], ['bins', '3 · RMA + refurb bins', binsOk ? 'counted' : 'not counted', binsOk]] : [])]
         .map(([k, t, s, ok]) => `<button data-eo="${k}" style="flex-direction:column;align-items:flex-start;min-height:64px;${E.open === k ? 'border:2px solid var(--accent)' : ''}"><b>${t}</b><span class="small ${ok ? '' : 'muted'}" style="${ok ? 'color:var(--ok)' : ''}">${ok ? '✓ ' : ''}${s}</span></button>`).join('')}
@@ -8585,20 +8605,24 @@ async function viewRepDash(el){
         <span class="cat-ic">${c.ic}</span><span class="cat-n num">${c.n}</span><span class="cat-l">${c.l}</span>${c.hot ? `<span class="cat-b">${c.hot} late</span>` : ''}</button>`).join('')}</div>
       ${opened ? `<div class="cat-list"><div class="row" style="justify-content:space-between"><b>${opened.ic} ${opened.l}</b>${opened.rule ? `<span class="small muted">${opened.rule}</span>` : ''}</div>
         <ul class="ds-list clk">${opened.list.join('') || '<li class="muted">Nothing here. Nice.</li>'}</ul></div>` : ''}</section>
+    ${SPOT_COUNT_DAYS.includes(dayKey(new Date())) ? '<div class="banner warn" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><b>📋 Inventory spot check today.</b> Count screens, back glass, small parts and glass / adapters / cables.</span><button data-act="go:counts" class="small">Start it</button></div>' : ''}
     <div class="dg">
+      <div class="stack" style="gap:14px;align-content:start">
       <section class="dp"><header><h3>Repair lineup</h3><span class="chip">${lineup.length}</span></header>
         <ul class="ds-list clk">${lineup.slice(0, 14).map(t => `<li data-t="${t.id}">${stPill(t.status)} <span class="grow">#${t.number} ${cName(t)} · ${esc(t.subject || '')}</span> <span class="muted small">${daysOld(t.createdAt)}d${t.techId ? ' · ' + esc(staffName(t.techId).split(' ')[0]) : ''}</span></li>`).join('') || '<li class="muted">Nothing waiting.</li>'}</ul></section>
-      ${(() => { const todayInv = invM.filter(i => i.store === st && isToday(i.at)).sort((a, b) => new Date(b.at) - new Date(a.at));
-        const tot = todayInv.filter(i => i.paid !== false).reduce((a, i) => a + (+i.total || 0), 0);
-        const what = i => esc((i.lines || []).map(l => l.desc).filter(Boolean).join(', ').slice(0, 90) || 'Sale');
-        return `<section class="dp"><header><h3>Rung up today</h3><span class="chip">${todayInv.length} · ${money(tot)}</span></header>
-        <ul class="ds-list clk">${todayInv.map(i => `<li data-inv="${i.id}"><span class="muted small num" style="min-width:58px">${fmtTime(i.at)}</span> <span class="grow">#${i.number} ${i.customerId ? esc(C[i.customerId]?.name || '') + ' · ' : ''}${what(i)}<span class="muted small"> · ${esc(payParts(i).map(p => p.method).filter(Boolean).join(' + '))}${i.by ? ' · ' + esc(staffName(i.by).split(' ')[0]) : ''}</span></span> <b class="num" style="white-space:nowrap">${i.paid === false ? '<span class="pill warn">not paid</span> ' : ''}${money(+i.total || 0)}</b></li>`).join('') || '<li class="muted">Nothing rung up yet today.</li>'}</ul></section>`; })()}
       ${(() => { /* Dec 2 '26 (Sam): the devices bought today at this store: time, what, what we paid, where the seller came from */
         const bt = [...bbSt].sort((a, b) => new Date(b.at) - new Date(a.at)), paidT = bt.reduce((a, b) => a + (+b.paid || 0), 0);
         const what = b => { const d = dv[b.deviceId]; return esc(d ? [d.model, d.storage, d.carrier].filter(Boolean).join(' ') : 'Device'); };
         const from = b => esc(heardLabel(b.seller || {}) || 'not asked');
         return `<section class="dp"><header><h3>Bought today</h3><span class="chip">${bt.length} · ${money(paidT)}</span></header>
         <ul class="ds-list clk">${bt.map(b => `<li data-bbt="${b.id}" data-dv="${b.deviceId || ''}"><span class="muted small num" style="min-width:58px">${fmtTime(b.at)}</span> <span class="grow">${what(b)}${dv[b.deviceId]?.stockNo ? ` <span class="muted small">#${dv[b.deviceId].stockNo}</span>` : ''}<span class="muted small"> · from: ${from(b)}${b.by ? ' · ' + esc(staffName(b.by).split(' ')[0]) : ''}</span></span> <b class="num" style="white-space:nowrap">${money(b.paid)}</b></li>`).join('') || '<li class="muted">Nothing bought yet today.</li>'}</ul></section>`; })()}
+      </div>
+      ${(() => { const todayInv = invM.filter(i => i.store === st && isToday(i.at)).sort((a, b) => new Date(b.at) - new Date(a.at));
+        const tot = todayInv.filter(i => i.paid !== false).reduce((a, i) => a + (+i.total || 0), 0);
+        const what = i => esc((i.lines || []).map(l => l.desc).filter(Boolean).join(', ').slice(0, 90) || 'Sale');
+        return `<section class="dp"><header><h3>Rung up today</h3><span class="chip">${todayInv.length} · ${money(tot)}</span></header>
+        <ul class="ds-list clk">${todayInv.map(i => `<li data-inv="${i.id}"><span class="muted small num" style="min-width:58px">${fmtTime(i.at)}</span> <span class="grow">#${i.number} ${i.customerId ? esc(C[i.customerId]?.name || '') + ' · ' : ''}${what(i)}<span class="muted small"> · ${esc(payParts(i).map(p => p.method).filter(Boolean).join(' + '))}${i.by ? ' · ' + esc(staffName(i.by).split(' ')[0]) : ''}</span></span> <b class="num" style="white-space:nowrap">${i.paid === false ? '<span class="pill warn">not paid</span> ' : ''}${money(+i.total || 0)}</b></li>`).join('') || '<li class="muted">Nothing rung up yet today.</li>'}</ul></section>`; })()}
+
     </div>
   </div>`;
   el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { D.open = D.open === b.dataset.cat ? null : b.dataset.cat; viewRepDash(el); });
