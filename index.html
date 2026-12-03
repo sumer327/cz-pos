@@ -84,6 +84,10 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
 .choices{display:flex;gap:8px;flex-wrap:wrap}
 .choices button{min-height:44px}
 .choices button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+/* Dec 3 '26: "Where does it go?" (buy screen + device page) shows the picked one */
+[data-bdest][aria-pressed="true"],[data-dest][aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+[data-bdest][aria-pressed="true"] .muted,[data-dest][aria-pressed="true"] .muted{color:inherit;opacity:.85}
+[data-bdest][aria-pressed="true"]::before,[data-dest][aria-pressed="true"]::before{content:"\2713  ";font-weight:800}
 .offer{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .offer .cell{background:var(--soft);border-radius:var(--r);padding:12px}
 .offer .cell.main{background:var(--accent-soft)}
@@ -292,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796319133";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796319982";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
