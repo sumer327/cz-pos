@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796316764";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796319133";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -2614,9 +2614,9 @@ async function viewTicket(el){
         <label class="btn" style="min-height:44px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:0 14px">📷 Add photos<input type="file" id="t-photo" accept="image/*" multiple style="display:none"></label>
         <span class="small muted" id="t-photo-n"></span></div>
       <div id="t-photo-prev" class="row" style="gap:6px;flex-wrap:wrap"></div>
-      <span class="label">Ticket history</span>
+      <span class="label">Earlier notes</span>
       ${pullNow ? '<div class="small muted" id="t-rsnotes">Loading the notes from RepairShopr…</div>' : t.rsId && !t.comments.length ? '<div class="small muted">RepairShopr has no notes on this ticket.</div>' : ''}
-      <div class="timeline" style="max-height:440px;overflow:auto">${t.comments.map(m => `<div class="c ${m.pub ? 'pub' : ''}"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'RepairShopr'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}${m.pub ? ' · <b style="color:var(--accent)">to customer</b>' : ''}${!m.sys && !m.pub && m.id && (m.who === S.user?.id || can(2)) ? ` · <button type="button" data-cdel="${esc(m.id)}" class="small" style="min-height:0;padding:0 6px;border:0;background:none;color:var(--muted);text-decoration:underline">Delete</button>` : ''}</div>${m.text ? `<div${m.sys ? ' class="muted"' : ''}>${esc(m.text)}</div>` : ''}${Array.isArray(m.photos) && m.photos.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">${m.photos.map(ph => `<a data-tph="${esc(ph)}" target="_blank" rel="noopener" style="display:block;width:84px;height:84px;border-radius:8px;overflow:hidden;background:var(--soft,#eee)"><img alt="Ticket photo" style="width:100%;height:100%;object-fit:cover"></a>`).join('')}</div>` : ''}</div>`).join('')}</div>
+      <div class="timeline" style="max-height:440px;overflow:auto">${t.comments.filter(m => !isActivity(m)).map(m => `<div class="c ${m.pub ? 'pub' : ''}"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'RepairShopr'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}${m.pub ? ' · <b style="color:var(--accent)">to customer</b>' : ''}${!m.sys && !m.pub && m.id && (m.who === S.user?.id || can(2)) ? ` · <button type="button" data-cdel="${esc(m.id)}" class="small" style="min-height:0;padding:0 6px;border:0;background:none;color:var(--muted);text-decoration:underline">Delete</button>` : ''}</div>${m.text ? `<div${m.sys ? ' class="muted"' : ''}>${esc(m.text)}</div>` : ''}${Array.isArray(m.photos) && m.photos.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">${m.photos.map(ph => `<a data-tph="${esc(ph)}" target="_blank" rel="noopener" style="display:block;width:84px;height:84px;border-radius:8px;overflow:hidden;background:var(--soft,#eee)"><img alt="Ticket photo" style="width:100%;height:100%;object-fit:cover"></a>`).join('') || '<div class="small muted">No notes yet.</div>'}</div>` : ''}</div>`).join('')}</div>
     </div>
     <div class="panel stack">
       <h3>Communication to customer</h3>
@@ -2639,6 +2639,10 @@ Cellular Zone ${esc(STORES[t.store] || '')}</textarea>
         <div class="row" style="justify-content:space-between"><span class="small muted">Sent from the store's GoHighLevel email. Replies go to the GHL inbox.</span><button id="t-emgo">Send email</button></div>
         </div></details>
       <div class="stack" style="gap:6px"><span class="label">Calls &amp; texts with this number (GoHighLevel)</span><div id="t-ghl" class="small muted">Loading…</div></div>
+    </div>
+    <div class="panel stack">
+      <details id="t-act"><summary style="cursor:pointer"><b>Activity log</b> <span class="muted small">(${t.comments.filter(isActivity).length}) status, tech, parts, charges, payments</span></summary>
+      <div class="timeline" style="max-height:440px;overflow:auto;margin-top:10px">${t.comments.filter(isActivity).map(m => `<div class="c"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'POS'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</div><div>${esc(m.text || '')}</div></div>`).join('') || '<div class="small muted">Nothing yet.</div>'}</div></details>
     </div>
     </div>
   </div>`;
@@ -2878,6 +2882,8 @@ const REFERRED_BY = ['AT&T', 'T-Mobile', 'Verizon', 'Spectrum', 'GameStop', 'Ano
 const HEARD = ['Google', 'Facebook', 'Instagram', 'TikTok', 'Website', 'Referred', 'Returning customer', 'Walk in / drive by', 'OfferUp', 'Yelp', 'Other'];
 /* what the customer's been quoted: the ticket's charges (older tickets: the estimate typed at check-in) */
 const tQuote = t => { const s = (t.charges || []).reduce((a, c) => a + (+c.price || 0), 0); return Math.round((s > 0 ? s : (+t.estimate || 0)) * 100) / 100; };
+/* Dec 3 '26 (Sam): ticket notes are notes only; status / tech / parts / charges / payments go to the Activity log at the bottom */
+const isActivity = m => !!m.sys || /^Diagnosis: Ticket marked as /i.test(m.text || '');
 function customerSheet(c, after){
   sheet(`<div class="row" style="justify-content:space-between"><h3>${c?.id ? 'Edit customer' : 'New customer'}</h3><button data-close>Close</button></div>
     <div class="field"><label class="label" for="c-n">Full name</label><input id="c-n" value="${esc(c?.name || '')}" autocomplete="off"></div>
