@@ -292,7 +292,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796255517";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796315917";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -6546,7 +6546,8 @@ async function viewReports(el){
 }
 
 /* ---------------- BUYBACK LOG: every buy at this store and where the device is now ---------------- */
-const lockOf = c => { const t = String(c || ''); return /lock.*financ/i.test(t) ? 'Locked / financed' : /financ/i.test(t) ? 'Financed' : /unlock/i.test(t) ? 'Unlocked' : /wi-?fi|gps|cellular/i.test(t) || !t ? '—' : 'Locked'; };
+/* Dec 3 '26: Macs/computers keep RAM in the carrier slot ("8GB (standard)") and can't be carrier locked: show — not Locked */
+const lockOf = (c, m) => { const t = String(c || ''); if (/macbook|imac|mac ?mini|mac ?studio|laptop|surface|playstation|xbox|switch|console/i.test(String(m || '')) || /^\d+\s*(gb|tb)\b/i.test(t)) return '—'; return /lock.*financ/i.test(t) ? 'Locked / financed' : /financ/i.test(t) ? 'Financed' : /unlock/i.test(t) ? 'Unlocked' : /wi-?fi|gps|cellular/i.test(t) || !t ? '—' : 'Locked'; };
 const BBL_STATUS = [['all', 'All'], ['here', 'Still here'], ['repair', 'Repair stock'], ['swappa', 'On Swappa'], ['atlas', 'Atlas / wholesale'], ['sold', 'Sold']];
 const bblMatch = (k, d) => k === 'all' ? true : !d ? false : k === 'here' ? ['testing', 'hot', 'tolist', 'swappa', 'repair', 'wholesale'].includes(d.status) : k === 'atlas' ? ['wholesale', 'atlas'].includes(d.status) : d.status === k;
 async function viewBbLog(el){
@@ -6575,7 +6576,7 @@ async function viewBbLog(el){
       <td class="num"><b>${esc(b.bbId || (b.store + b.receiptNo))}</b></td>
       <td>${d ? `<b class="num">#${d.stockNo}</b> ${esc([d.model, d.storage, d.color].filter(Boolean).join(' '))}${d.imei ? `<div class="small muted num">IMEI …${esc(String(d.imei).slice(-4))}</div>` : ''}` : '<span class="muted">—</span>'}</td>
       <td class="small">${esc(d?.carrier || '')}</td>
-      <td class="small">${(l => l === 'Unlocked' ? '<span class="pill ok">Unlocked</span>' : l === 'Financed' ? '<span class="pill bad">Financed</span>' : l === 'Locked' || l === 'Locked / financed' ? `<span class="pill warn">${l}</span>` : '<span class="muted">—</span>')(lockOf(d?.carrier))}</td>
+      <td class="small">${(l => l === 'Unlocked' ? '<span class="pill ok">Unlocked</span>' : l === 'Financed' ? '<span class="pill bad">Financed</span>' : l === 'Locked' || l === 'Locked / financed' ? `<span class="pill warn">${l}</span>` : '<span class="muted">—</span>')(lockOf(d?.carrier, d?.model))}</td>
       <td class="r num"><b>${cents(b.paid)}</b>${d && +d.partsCost ? `<div class="small muted">+ ${cents(d.partsCost)} parts</div>` : ''}</td>
       <td class="small">${esc(bbPaidBy(b))}</td>
       <td>${esc([s.firstName, s.lastName].filter(Boolean).join(' '))}<div class="small muted">${fmtPhone(s.phone || b.phone || '')}${s.email ? '<br>' + esc(s.email) : ''}${s.heardFrom ? '<br>Heard: ' + esc(heardLabel(s)) : ''}</div></td>
