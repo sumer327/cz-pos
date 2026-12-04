@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796408136";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796408356";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8641,7 +8641,7 @@ async function viewOwnerDash(el){
     return [st, {st, day, mon, atl, bbList: bbT.slice().sort((a, b) => new Date(b.at) - new Date(a.at)), swToday, ouToday, bbT: bbT.length, bbT$: bbT.reduce((a, b) => a + (+b.paid || 0), 0), bbM: bb.length + (+bbLx(st).n || 0), bbM$: bb.reduce((a, b) => a + (+b.paid || 0), 0) + (+bbLx(st).paid || 0),
       open, lineup: open.filter(t => ['new', 'progress', 'board', 'reply'].includes(t.status)).sort((a, b) => (a.status === 'board') - (b.status === 'board') || new Date(a.createdAt) - new Date(b.createdAt)),
       parts: open.filter(t => ['parts', 'order'].includes(t.status)), waitCust: open.filter(t => t.status === 'customer'),
-      pending: devs.filter(d => d.store === st && d.status === 'testing'), repairStock: devs.filter(d => d.store === st && d.status === 'repair'),
+      pending: devs.filter(d => d.store === st && d.status === 'testing'), repairStock: devs.filter(d => d.store === st && d.status === 'repair'), toList: devs.filter(d => d.store === st && d.status === 'tolist' && !d.transferId),
       toShip: ships.filter(x => x.store === st && x.status !== 'shipped'), on: punches.filter(p => p.store === st && !p.t_out), awaiting}];
   }));
   const T = k => SK.reduce((a, st) => a + (+k(per[st]) || 0), 0);
@@ -8699,7 +8699,7 @@ async function viewOwnerDash(el){
         <div><div class="row" style="justify-content:space-between"><span class="dk-l">Accessories goal</span><span class="small num">${money(P.day.acc)} / ${money(ACC_GOAL)}</span></div>${dashMeter(P.day.acc, ACC_GOAL, P.day.acc >= ACC_GOAL ? 'ok' : 'org')}</div></div>`}
       <div class="ds-pills">
         <span class="chip">${P.open.length} open ticket${P.open.length === 1 ? '' : 's'}</span><span class="chip ${P.parts.some(t => daysOld(t.createdAt) >= 5) ? 'bad' : ''}">${P.parts.length} waiting on parts</span>
-        <span class="chip">${P.waitCust.length} ready for pickup</span><span class="chip">${P.repairStock.length} in repair stock</span>
+        <span class="chip">${P.waitCust.length} ready for pickup</span><span class="chip">${P.repairStock.length} in repair stock</span><span class="chip ${P.toList.some(d => daysOld(d.createdAt) >= 3) ? 'warn' : ''}" title="Phones marked Ready to list that aren't on Swappa yet${P.toList.length ? ': ' + esc(P.toList.map(d => '#' + d.stockNo + ' ' + d.model).join(', ')) : ''}">${P.toList.length} to list on Swappa</span>
         ${P.pending.length ? `<span class="chip warn">${P.pending.length} pending phone${P.pending.length === 1 ? '' : 's'}</span>` : ''}${P.toShip.length ? `<span class="chip bad">${P.toShip.length} to ship</span>` : ''}
       </div>
       ${o ? `<div class="ds-more">
