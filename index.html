@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796402996";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796405012";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -990,6 +990,7 @@ const DemoStore = {
   async invoice(id){ return this.db().invoices.find(i => i.id === id) || null; },
   async newInvoice(emp, store, customerId){ const d = this.db(); const inv = {id: uid(), number: d.nextInvoice++, at: now(), store, by: emp.id, ticketId: null, customerId: customerId || null, lines: [], payment: 'Unpaid', payments: [], paid: false, partsCost: 0, subtotal: 0, tax: 0, total: 0}; d.invoices.unshift(inv); this.save(d); return inv; },
   async invoiceCustomer(emp, store, id, cid){ const d = this.db(); const inv = d.invoices.find(i => i.id === id); inv.customerId = cid; this.save(d); return inv; },
+  async invoiceNote(emp, store, id, note){ const d = this.db(); const inv = d.invoices.find(i => i.id === id); inv.note = (note || '').trim() || null; this.save(d); return inv; },
   async eodList(store){ const d = this.db(); return {phones: d.devices.filter(x => x.store === store && ['testing', 'repair', 'hot', 'tolist', 'swappa', 'wholesale'].includes(x.status)).map(x => ({id: x.id, stockNo: x.stockNo, model: x.model, storage: x.storage, color: x.color, imei: x.imei, status: x.status})),
     parts: d.parts.filter(p => p.kind === 'Screen' || isScreenPart(p)).map(p => ({id: p.id, name: p.name, kind: p.kind, sort: p.sort, qty: +(p.qty?.[store] || 0)})), rma: d.rmaLog.filter(x => x.store === store && x.status === 'held' && x.screen).length, refurb: d.refurbLog.filter(x => x.store === store && x.status === 'held').length}; },
   async eodCounts(store){ return (this.db().eod || []).filter(x => x.store === store); },
@@ -1580,6 +1581,7 @@ const LiveStore = {
   async ticketDue(emp, store, id, due, waiting){ const r = await this.rpc('pos_ticket_due', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_due: due, p_waiting: !!waiting}); this.keep(this.cT, [r]); return r; },
   async deviceTech(emp, store, id, techId){ return this.rpc('pos_device_tech', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_tech: techId || null}); },
   async newInvoice(emp, store, customerId){ const r = await this.rpc('pos_new_invoice', {p_pin: this.pinFor(emp), p_store: store, p_customer: customerId || null}); this.keep(this.cI, [r]); return r; },
+  async invoiceNote(emp, store, id, note){ const r = await this.rpc('pos_invoice_note', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_note: note || ''}); this.keep(this.cI, [r]); return r; },
   async invoiceCustomer(emp, store, id, cid){ const r = await this.rpc('pos_invoice_customer', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_customer: cid}); this.keep(this.cI, [r]); return r; },
   async buybacksAll(){ return []; },
   async reviewLinks(from){ const {data} = await this.sb.from('audit').select('who,at,store').eq('action', 'Text sent').ilike('detail', '%Thank you for your business%').gte('at', from.toISOString()).limit(2000); return (data || []).map(r => ({by: r.who, at: r.at, store: r.store})); },
@@ -3153,12 +3155,13 @@ const STORE_INFO = {DZ: {addr: '6565 Babcock Rd, San Antonio, TX 78249', phone: 
 /* r = {number, at, store, lines, subtotal, tax, total, payment, ticket, device, customer}. Same layout as r.html (the page the texted link opens). */
 /* bottom of every receipt: same disclaimer RepairShopr prints (Admin → Templates → Receipt Disclaimer) */
 const RECEIPT_DISCLAIMER = 'All phone sales include a 30-day limited warranty. This covers any issue with the device that is not caused by physical damage or misuse. Phones that are wanting to be returned will be subject to a 20% restocking fee.';
-function receiptHTML(r){
+/* r.note = tech notes the customer sees (Dec 4, Josh). wide = full letter page (PDF / paper printer). */
+function receiptHTML(r, wide){
   const si = STORE_INFO[r.store] || {}; const sub = r.subtotal ?? r.total, tax = r.tax || 0;
   const glass = (r.lines || []).some(l => l.glass || /tempered glass/i.test(l.desc || '')); const repair = (r.lines || []).some(l => REPAIR_CATS.includes(l.cat) || /repair/i.test(l.cat || ''));
   const tnos = [...new Set((r.lines || []).map(l => l.ticketNo).filter(Boolean))]; const multiT = tnos.length > 1;
   if (multiT) r = {...r, ticket: tnos.join(', #'), device: null};
-  return `<div style="font:13px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;max-width:320px;margin:0 auto">
+  return `<div style="font:${wide ? '14px/1.5' : '13px/1.45'} -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;max-width:${wide ? '640px' : '320px'};margin:0 auto">
     <div style="text-align:center"><div style="font-size:18px;font-weight:700">Cellular Zone</div><div>${esc(STORES[r.store] || '')}</div><div>${esc(si.addr || '')}</div><div>${esc(si.phone || '')} · cellularzonesa.com</div></div>
     <hr style="border:0;border-top:1px dashed #999;margin:10px 0">
     ${r.quote ? '<div style="text-align:center;font-size:16px;font-weight:700;letter-spacing:.08em">PRICE BREAKDOWN</div><div style="text-align:center;font-size:12px;margin-bottom:4px">Not paid yet · this is not a receipt</div>' : r.total < 0 ? '<div style="text-align:center;font-size:16px;font-weight:700;letter-spacing:.08em">REFUND</div>' : ''}
@@ -3173,10 +3176,12 @@ function receiptHTML(r){
     ${r.quote ? `<div style="display:flex;justify-content:space-between;font-weight:700"><span>Balance due</span><span>${cents(r.total)}</span></div>` : (r.payments?.length > 1 ? r.payments : [{method: r.payment, amount: r.total}]).map(p => `<div style="display:flex;justify-content:space-between"><span>${r.payments?.length > 1 ? esc(p.method) : (r.total < 0 ? 'Refunded to' : 'Paid with')}</span><span>${r.payments?.length > 1 ? cents(p.amount) : esc(p.method || '')}</span></div>`).join('')}
     ${r.cashBack > 0 ? `<div style="display:flex;justify-content:space-between"><span>Trade-in credit given back in cash</span><span>${cents(r.cashBack)}</span></div>` : ''}
     ${r.creditLeft > 0 ? `<div style="display:flex;justify-content:space-between"><span>Trade-in credit still on file</span><span>${cents(r.creditLeft)}</span></div>` : ''}
+    ${r.note ? `<hr style="border:0;border-top:1px dashed #999;margin:10px 0"><div style="font-weight:700">Technician notes</div><div style="white-space:pre-wrap">${esc(r.note)}</div>` : ''}
     <hr style="border:0;border-top:1px dashed #999;margin:10px 0">
     <div style="text-align:center;font-size:12px">${repair ? '<div>Repairs carry a 6-month warranty from today.</div>' : ''}${glass ? '<div>Tempered glass: lifetime warranty. Bring it back any time for a new one for $5.</div>' : ''}<div style="margin-top:6px;text-align:left">${RECEIPT_DISCLAIMER}</div><div style="margin-top:6px">Thank you for choosing Cellular Zone!</div>${tgOn() ? '<div>Happy Thanksgiving from all of us!</div>' : ''}</div></div>`;
 }
 /* Epson TM-T88V: 80 mm roll, 72 mm printable width, page as long as the receipt (up to 297 mm) */
+function printReceiptPage(r){ printHTML((r.quote ? 'Invoice #' : 'Receipt #') + r.number, receiptHTML(r, true), '@page{size:letter;margin:14mm}body{margin:0}'); }
 function printReceipt(r){
   printHTML('Receipt #' + r.number, receiptHTML(r), '@page{size:72mm 297mm;margin:0}html,body{margin:0;width:72mm}body{padding:2mm 3mm;box-sizing:border-box}body>div{max-width:none!important;font-size:12px!important}');
 }
@@ -3293,7 +3298,7 @@ async function receiptSheet(inv, ctx = {}){
   const c = ctx.c || (inv.customerId ? (await Store.customers().catch(() => [])).find(x => x.id === inv.customerId) : null) || {};
   const t = ctx.t || null;
   const r = {number: inv.number, at: inv.at, store: inv.store, lines: inv.lines, subtotal: inv.subtotal ?? inv.total, tax: inv.tax || 0, total: inv.total, payment: inv.payment, payments: inv.payments, cashBack: ctx.cashBack || 0, creditLeft: ctx.creditLeft || 0,
-    ticket: t?.number || null, device: t?.device || null, customer: (c.name || '').split(' ')[0]};
+    ticket: t?.number || null, device: t?.device || null, customer: (c.name || '').split(' ')[0], note: inv.note || null};
   const link = Store.mode === 'demo' ? null : Store.receiptLink(inv.id);
   const first = (c.name || '').split(' ')[0];
   const isRef = inv.total < 0;
@@ -3306,7 +3311,7 @@ async function receiptSheet(inv, ctx = {}){
     ${ctx.cashBack > 0 ? `<div class="banner warn" style="font-size:16px"><b>Give the customer ${cents(ctx.cashBack)} cash back</b> from the buyback fund (the rest of their trade-in credit).</div>` : ''}
     ${ctx.creditLeft > 0 ? `<div class="banner ok small">${cents(ctx.creditLeft)} trade-in credit stays on file. It comes up automatically next time you enter their phone in the Register.</div>` : ''}
     <div style="background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;max-height:340px;overflow:auto">${receiptHTML(r)}</div>
-    <button class="primary" id="rc-print" style="min-height:48px">Print receipt</button>
+    <div class="row" style="gap:8px"><button class="primary" id="rc-print" style="min-height:48px;flex:1">Print receipt</button><button id="rc-page" style="min-height:48px">Full page / PDF</button></div>
     ${!ctx.justPaid && !isRef && !inv.refundOf ? '<button id="rc-refund" style="min-height:44px">↩ Refund / return items from this sale</button>' : ''}
     <div class="grid g2" style="align-items:end"><div class="field"><label class="label" for="rc-ph">Text to</label><input id="rc-ph" inputmode="tel" value="${esc(fmtPhone(c.phone) === '—' ? '' : c.phone || '')}" placeholder="Customer's mobile"></div><button id="rc-text" style="min-height:44px">Text receipt</button></div>
     ${!isRef ? '<button id="rc-review" class="review-btn" style="min-height:48px">⭐ Text them the review link</button>' : ''}
@@ -3316,6 +3321,7 @@ async function receiptSheet(inv, ctx = {}){
     const fallback = why => `${esc(why)}${link ? ` <a href="#" id="rc-copy" style="color:var(--accent)">Copy the receipt link</a> to send it yourself.` : ''}`;
     const bindCopy = () => { const a = L.querySelector('#rc-copy'); if (a) a.onclick = async e => { e.preventDefault(); try { await navigator.clipboard.writeText(link); toast('Receipt link copied'); } catch { prompt('Copy the receipt link:', link); } }; };
     L.querySelector('#rc-print').onclick = () => printReceipt(r);
+    L.querySelector('#rc-page').onclick = () => printReceiptPage(r);
     const rf = L.querySelector('#rc-refund'); if (rf) rf.onclick = () => { close(); refundSheet(inv, ctx.after); };
     L.querySelector('#rc-text').onclick = async e => { const ph = L.querySelector('#rc-ph').value.replace(/\D/g, '').slice(-10);
       if (ph.length !== 10) return msg('Enter a 10-digit mobile number.', true);
@@ -3490,6 +3496,7 @@ function paySheet(t, c, opts = {}){
 }
 /* ---------- ESTIMATES (Dec 4, Josh): a written quote on the customer's page. No ticket, no invoice, nothing comes out of stock. ---------- */
 const ESTIMATES_READY = false;
+const INV_NOTES_READY = false;   /* invoices.note column + pos_invoice_note (v126) */
 function estimateHTML(e, c){
   const si = STORE_INFO[e.store] || {}; const row = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;${st}"><span>${a}</span><span>${b}</span></div>`;
   const valid = new Date(new Date(e.at).getTime() + 30 * 864e5);
@@ -5754,6 +5761,9 @@ async function viewInvoice(el){
       </div>
     </div>
     <div class="stack">
+      ${INV_NOTES_READY && !inv.rsId ? `<div class="panel stack" style="order:2"><label class="label" for="iv-note">Notes for the customer <span class="muted" style="text-transform:none;letter-spacing:0">(print on the receipt)</span></label>
+        <textarea id="iv-note" rows="3" placeholder="Replaced screen and cleaned charging port. Face ID tested working. Battery health 86%.">${esc(inv.note || '')}</textarea>
+        <div class="row" style="justify-content:space-between"><span class="small muted">The customer sees this. Keep private notes on the ticket.</span><button id="iv-nsave" style="min-height:36px">Save note</button></div></div>` : ''}
       <div class="panel stack">
         <div class="row" style="justify-content:space-between"><span class="muted">Subtotal</span><span class="num">${cents(inv.subtotal ?? inv.total)}</span></div>
         <div class="row" style="justify-content:space-between"><span class="muted">Sales tax 8.25%</span><span class="num">${cents(inv.tax || 0)}</span></div>
@@ -5763,7 +5773,7 @@ async function viewInvoice(el){
         ${open ? `<div class="row" style="justify-content:space-between"><span>Balance due</span><b class="num" style="color:var(--bad);font-size:20px">${cents(inv.total)}</b></div>
           <div class="err" id="iv-err" role="alert"></div>
           <button class="primary" id="iv-pay" style="min-height:56px;font-size:17px" ${L.length ? '' : 'disabled'}>Take payment · ${cents(inv.total)}</button>
-          ${L.length ? '<button id="iv-brk" style="align-self:flex-start">Print breakdown for the customer (receipt printer)</button>' : ''}
+          ${L.length ? '<div class="row" style="gap:6px"><button id="iv-brk">Print breakdown for the customer (receipt printer)</button><button id="iv-brkp">Full page / PDF</button></div>' : ''}
           ${t && t.status !== 'resolved' && !isDepOnly(inv) ? '<button id="iv-part" style="align-self:flex-start">Customer pays part now (deposit / partial payment)</button>' : ''}
           ${can(2) ? `<button id="iv-del" class="danger" style="align-self:flex-start">Delete this invoice</button>
           <span class="small muted">Nothing is charged until you take payment. Deleting puts the ticket's charges back on the ticket.</span>` : '<span class="small muted">Nothing is charged until you take payment. Need it deleted? Ask a manager.</span>'}`
@@ -5778,8 +5788,13 @@ async function viewInvoice(el){
   $('#iv-back').onclick = () => go('invoices');
   $('#iv-part') && ($('#iv-part').onclick = () => partPaySheet(t, inv));
   /* unpaid invoice: print the line-by-line breakdown on the receipt printer so the customer can see it before paying */
-  $('#iv-brk') && ($('#iv-brk').onclick = () => printReceipt({number: inv.number, at: Date.now(), store: inv.store, lines: inv.lines, subtotal: inv.subtotal ?? inv.total, tax: inv.tax || 0, total: inv.total,
-    ticket: t?.number || null, device: t?.device || null, customer: (c?.name || '').split(' ')[0], quote: true}));
+  const brk = () => ({number: inv.number, at: Date.now(), store: inv.store, lines: inv.lines, subtotal: inv.subtotal ?? inv.total, tax: inv.tax || 0, total: inv.total,
+    ticket: t?.number || null, device: t?.device || null, customer: (c?.name || '').split(' ')[0], quote: true, note: inv.note || null});
+  $('#iv-brk') && ($('#iv-brk').onclick = () => printReceipt(brk()));
+  $('#iv-brkp') && ($('#iv-brkp').onclick = () => printReceiptPage({...brk(), customer: c?.name || ''}));
+  $('#iv-nsave') && ($('#iv-nsave').onclick = async e => { e.target.disabled = true;
+    try { const r = await Store.invoiceNote(S.user, S.store, inv.id, $('#iv-note').value); inv.note = r?.note ?? ($('#iv-note').value.trim() || null); toast(inv.note ? 'Note saved. It shows on the receipt.' : 'Note removed'); }
+    catch (x) { toast(x.message); } e.target.disabled = false; });
   [$('#iv-tk'), $('#iv-t')].forEach(a => a && (a.onclick = () => go('ticket', {ticketId: t.id})));
   $('#iv-c') && ($('#iv-c').onclick = () => go('customer', {customerId: c.id}));
   $('#iv-setc') && ($('#iv-setc').onclick = () => sheet(`<div class="row" style="justify-content:space-between"><h3>Customer for invoice #${inv.number}</h3><button data-close>Close</button></div>
