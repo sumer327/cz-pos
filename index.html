@@ -1071,6 +1071,15 @@ const DemoStore = {
   async callSources(){ return this.db().callSources || []; },
   async rsSync(){ return null; },
   async rsSyncNow(){ throw new Error('Automatic sync runs on the store version, not the demo.'); },
+  async estimates(customerId){ const d = this.db(); return (d.estimates || []).filter(e => e.customerId === customerId && !e.deleted).sort((a, b) => new Date(b.at) - new Date(a.at)); },
+  async estimateSave(emp, store, id, est){ const d = this.db(); d.estimates = d.estimates || []; if (!est.customerId) throw new Error('Pick the customer first.'); if (!est.lines?.length) throw new Error('Add at least one line to the estimate.');
+    const lines = est.lines.map(l => ({...l, qty: l.qty || 1, taxable: isTaxable(l)})); const subtotal = Math.round(lines.reduce((a, l) => a + l.price * l.qty, 0) * 100) / 100, tax = taxOf(lines);
+    let r = id && d.estimates.find(x => x.id === id); const c = d.customers.find(x => x.id === est.customerId);
+    if (r) Object.assign(r, {device: est.device, imei: est.imei, note: est.note, lines, subtotal, tax, total: subtotal + tax, updatedAt: now()});
+    else { d.nextEst = d.nextEst || 500001; r = {id: uid(), number: d.nextEst++, store, customerId: est.customerId, device: est.device, imei: est.imei, note: est.note, lines, subtotal, tax, total: subtotal + tax, byEmp: emp.id, at: now()}; d.estimates.unshift(r); }
+    r.customerName = c?.name; r.phone = c?.phone; this.save(d); return r; },
+  async estimateDelete(emp, store, id){ const d = this.db(); const r = (d.estimates || []).find(x => x.id === id); if (r) r.deleted = true; this.save(d); return {ok: true}; },
+  async estimateLink(emp, store, id, ticketId){ const d = this.db(); const r = (d.estimates || []).find(x => x.id === id); if (r) r.ticketId = ticketId; this.save(d); return {ok: true}; },
   async glassWarranties(phone){ const d = this.db(); const ids = d.customers.filter(c => c.phone === phone).map(c => c.id); return (d.glass || []).filter(w => ids.includes(w.customerId)); },
   async saveCallSource(emp, cs){ const d = this.db(); d.callSources = (d.callSources || []).filter(x => x.number !== cs.number); if (!cs.delete) d.callSources.push({number: cs.number, label: cs.label, paid: !!cs.paid, store: cs.store || null}); this.save(d); return true; },
   async ghlEvents(){ const d = this.db(); const C = d.customers; const M = Object.fromEntries((d.callSources || []).map(x => [x.number, x])); return d.ghl.filter(e => e.kind !== 'other').map(e => ({...e, source: M[e.calledNumber]?.label || e.source, paid: M[e.calledNumber] ? M[e.calledNumber].paid : e.paid, customerId: C.find(c => c.phone && c.phone === e.phone)?.id || null})); },
@@ -1405,6 +1414,10 @@ const LiveStore = {
   async overrideLog(approver, store, what, why, by){ const r = await this.rpc('pos_override_log', {p_pin: this.pinFor(approver), p_store: store, p_what: what, p_reason: why || '', p_by: by}); if (r?.id) await this.sb.functions.invoke('approvals-alert', {body: {kind: 'used', id: r.id}}).catch(() => {}); return r; },
   async payoutAlert(id){ const {data, error} = await this.sb.functions.invoke('payout-alert', {body: {buybackId: id}}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
   /* Dec 3 '26 (Sam): manager removes a buy that didn't happen (seller backed out after it was rung up) */
+  async estimates(customerId){ const {data, error} = await this.sb.from('estimates_v').select('*').eq('customerId', customerId).order('at', {ascending: false}); if (error) throw error; return data; },
+  async estimateSave(emp, store, id, est){ return this.rpc('pos_estimate_save', {p_pin: this.pinFor(emp), p_store: store, p_id: id || null, p_est: est}); },
+  async estimateDelete(emp, store, id){ return this.rpc('pos_estimate_delete', {p_pin: this.pinFor(emp), p_store: store, p_id: id}); },
+  async estimateLink(emp, store, id, ticketId){ return this.rpc('pos_estimate_link', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_ticket: ticketId}); },
   async buybackVoid(emp, store, id, reason){ return this.rpc('pos_buyback_void', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason}); },
   async buybackPayoutEdit(emp, store, id, payout, split, to, reason){ return this.rpc('pos_buyback_payout_edit', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_payout: payout, p_split: payout === 'Split' ? split : null, p_to: to || '', p_reason: reason || ''}); },
   async buybackPayTo(emp, store, id, to){ return this.rpc('pos_buyback_payto', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_to: to}); },
@@ -2654,7 +2667,14 @@ Cellular Zone ${esc(STORES[t.store] || '')}</textarea>
   </div>`;
   const up = async patch => { try { await Store.updateTicket(S.user, S.store, t.id, patch); toast('Ticket updated'); viewTicket(el); } catch (e) { toast(e.message); } };
   $('#back').onclick = () => go('tickets');
-  $('#t-st').onchange = async e => { if (e.target.value === 'resolved' && await needsAfterTest(t)) { toast('Run the after-repair test first (Device tests).'); e.target.value = t.status; return; } up({status: e.target.value}); };
+  $('#t-st').onchange = async e => { if (e.target.value === 'resolved' && await needsAfterTest(t)) { toast('Run the after-repair test first (Device tests).'); e.target.value = t.status; return; }
+    /* Dec 4: a ticket closed with charges nobody paid (or a part pulled for a quote) hides money and stock. Ask first. */
+    if (e.target.value === 'resolved' && (due.length || owed > 0) && !confirm(`This ticket still has ${cents(dueSum + owed)} not paid${(t.partsUsed || []).length ? ' and a part was pulled from stock for it' : ''}.
+
+If it was only a quote, remove the charge (✕) first so the part goes back on the shelf, or use an Estimate from the customer's page next time.
+
+Close it anyway?`)) { e.target.value = t.status; return; }
+    up({status: e.target.value}); };
   $('#tt-in') && ($('#tt-in').onclick = () => testSheet(t, 'checkin', TT, () => viewTicket(el)));
   $('#tt-after') && ($('#tt-after').onclick = () => testSheet(t, 'after', TT, () => viewTicket(el)));
   el.querySelectorAll('[data-rmal]').forEach(b => b.onclick = () => { const p = t.partsUsed[+b.dataset.rmal]; binLabelSheet('RMA', {name: p.name, device: t.device, reason: 'Rework · defective', ticket: t.number, store: t.store, by: p.by, at: p.at}); });
@@ -3094,6 +3114,7 @@ async function viewNewTicket(el){
     if (bhN && (bhV || D.bhs)) { try { await Store.updateTicket(S.user, S.store, t.id, bhV ? {bh: +bhV} : {bhSkip: D.bhs}); } catch (e) { toast("Ticket made, but the battery health didn't save: " + e.message); } }
     if (!D.apptAt && testable(D.device) && testsDone(D.tests)) { try { await Store.saveTicketTest(S.user, S.store, t.id, 'checkin', D.tests, (D.testNote || '').trim()); } catch (e) { toast("Ticket made, but the check-in test didn't save: " + e.message); } }
     if (D.addBatt && !/batt/i.test(D.subject + ' ' + D.issue)) { try { const p = await addBatteryCharge(t, D.addBatt); toast('Battery added at ' + cents(D.addBatt.deal) + (p ? ' · battery pulled from stock' : ' · no battery on the shelf: special order it')); } catch (x) { toast("Ticket made, but the battery didn't save: " + x.message); } }
+    if (S.estFrom) { const ef = S.estFrom; S.estFrom = null; Store.estimateLink(S.user, S.store, ef, t.id).catch(() => {}); }
     if (D.apptAt) { S.draft = {}; BAR_CNT.v = null; toast(`Booked: #${t.number} · ${apptText(D.apptAt)}`); return go('appts'); }
     S.draft = {}; S.justCreated = t.id; go('ticket', {ticketId: t.id});
   };
@@ -3466,6 +3487,92 @@ function paySheet(t, c, opts = {}){
       } catch (e) { L.querySelector('#py-err').textContent = e.message; btn.disabled = false; }
     };
   });
+}
+/* ---------- ESTIMATES (Dec 4, Josh): a written quote on the customer's page. No ticket, no invoice, nothing comes out of stock. ---------- */
+const ESTIMATES_READY = false;
+function estimateHTML(e, c){
+  const si = STORE_INFO[e.store] || {}; const row = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;${st}"><span>${a}</span><span>${b}</span></div>`;
+  const valid = new Date(new Date(e.at).getTime() + 30 * 864e5);
+  return `<div style="font:13px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;max-width:680px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px"><div><div style="font-size:22px;font-weight:700">Cellular Zone</div><div>${esc(STORES[e.store] || '')}</div><div>${esc(si.addr || '')}</div><div>${esc(si.phone || '')} · cellularzonesa.com</div></div>
+      <div style="text-align:right"><div style="font-size:22px;font-weight:700;letter-spacing:.06em">REPAIR ESTIMATE</div><div>Estimate #E${esc(e.number)}</div><div>Date: ${new Date(e.at).toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'})}</div><div>Good through: ${valid.toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'})}</div></div></div>
+    <hr style="border:0;border-top:2px solid #111;margin:14px 0">
+    <div style="display:flex;gap:40px;flex-wrap:wrap"><div><b>Customer</b><div>${esc(c?.name || e.customerName || '')}</div><div>${esc(fmtPhone(c?.phone || e.phone || ''))}</div>${c?.email ? `<div>${esc(c.email)}</div>` : ''}</div>
+      <div><b>Device</b><div>${esc(e.device || '—')}</div>${e.imei ? `<div>IMEI / serial: ${esc(e.imei)}</div>` : ''}</div></div>
+    <table style="width:100%;border-collapse:collapse;margin-top:16px"><thead><tr><th style="text-align:left;border-bottom:1px solid #999;padding:6px 0">Description</th><th style="text-align:right;border-bottom:1px solid #999;padding:6px 0;width:60px">Qty</th><th style="text-align:right;border-bottom:1px solid #999;padding:6px 0;width:110px">Amount</th></tr></thead>
+    <tbody>${(e.lines || []).map(l => `<tr><td style="padding:6px 0;border-bottom:1px solid #eee">${esc(l.desc)}${+l.orig > +l.price ? `<div style="font-size:11px;color:#555">Regular ${cents(l.orig)}, discount ${cents(l.orig - l.price)}</div>` : ''}</td><td style="text-align:right;padding:6px 0;border-bottom:1px solid #eee">${+l.qty || 1}</td><td style="text-align:right;padding:6px 0;border-bottom:1px solid #eee">${cents(+l.price * (+l.qty || 1))}</td></tr>`).join('')}</tbody></table>
+    <div style="margin-left:auto;max-width:260px;margin-top:10px">${row('Subtotal', cents(e.subtotal))}${row('Sales tax (8.25%)', cents(e.tax))}${row('<b>Estimated total</b>', `<b>${cents(e.total)}</b>`, 'font-size:16px;border-top:1px solid #111;margin-top:4px;padding-top:4px')}</div>
+    ${e.note ? `<div style="margin-top:16px"><b>Notes</b><div style="white-space:pre-wrap">${esc(e.note)}</div></div>` : ''}
+    <div style="margin-top:22px;font-size:12px;color:#333">This is an estimate, not a bill. Prices are good for 30 days and can change if we find more damage once the device is opened. Repairs carry a 6-month warranty. Nothing has been charged.</div>
+    <div style="margin-top:30px;font-size:12px">Prepared by: ${esc(staffName(e.byEmp) || '')}</div></div>`;
+}
+function printEstimate(e, c){ printHTML('Estimate E' + e.number, estimateHTML(e, c), '@page{size:letter;margin:14mm}body{margin:0}'); }
+async function estimateSheet(c, est, after){
+  const E = est ? {device: est.device || '', imei: est.imei || '', note: est.note || '', lines: (est.lines || []).map(l => ({...l}))} : {device: '', imei: '', note: '', lines: []};
+  let tab = 'price', q = '', saved = est || null;
+  sheet(`<div class="row" style="justify-content:space-between"><h3>${est ? `Estimate E${est.number}` : 'New estimate'} · ${esc(c.name)}</h3><button data-close>Close</button></div>
+    <div class="banner acc small">An estimate is just a written price (insurance, or a customer who wants it on paper). It doesn't make a ticket or an invoice, and <b>nothing comes out of stock</b>.</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><div class="field" style="flex:2;min-width:200px;margin:0"><label class="label" for="es-dev">Device</label><input id="es-dev" value="${esc(E.device)}" placeholder="iPhone 13 Pro Max"></div>
+      <div class="field" style="flex:1;min-width:160px;margin:0"><label class="label" for="es-imei">IMEI / serial (optional)</label><input id="es-imei" value="${esc(E.imei)}" inputmode="numeric"></div></div>
+    <div id="es-lines"></div>
+    <div class="statusbar" role="group" aria-label="Add a line">${[['price', 'Repair price list'], ['diag', 'Diagnostic & labor'], ['custom', 'Custom line']].map(([k, l]) => `<button data-etab="${k}">${l}</button>`).join('')}</div>
+    <div id="es-body" class="stack"></div>
+    <div class="field" style="margin:0"><label class="label" for="es-note">Notes on the estimate (optional)</label><textarea id="es-note" rows="2" placeholder="Screen is cracked with lines across the display. Frame bent at the top corner.">${esc(E.note)}</textarea></div>
+    <p class="small" id="es-err" style="color:var(--bad);margin:0"></p>
+    <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="row" style="gap:6px">${est ? '<button id="es-del" style="color:var(--bad)">Delete estimate</button>' : ''}</span>
+      <span class="row" style="gap:6px"><button id="es-tk" ${saved ? '' : 'hidden'}>Customer says yes: make a ticket</button><button id="es-pr" ${saved ? '' : 'hidden'}>Print</button><button class="primary" id="es-save" style="min-height:46px">${est ? 'Save changes' : 'Save estimate'}</button></span></div>`, (L, close) => {
+    const lineBox = L.querySelector('#es-lines');
+    const drawLines = () => { const sub = E.lines.reduce((a, l) => a + (+l.price || 0) * (l.qty || 1), 0), tax = taxOf(E.lines);
+      lineBox.innerHTML = E.lines.length ? `<div class="tbl"><table><tbody>${E.lines.map((l, i) => `<tr><td>${esc(l.desc)}<div class="small muted">${esc(catLbl(l.cat))}</div></td><td class="r"><input data-ep="${i}" inputmode="decimal" value="${(+l.price || 0).toFixed(2)}" aria-label="Price for ${esc(l.desc)}" style="width:96px;min-height:36px;text-align:right"></td><td class="r"><button data-erm="${i}" aria-label="Remove ${esc(l.desc)}" style="min-height:32px;padding:2px 10px">✕</button></td></tr>`).join('')}
+        <tr><td class="r small">Subtotal ${cents(sub)} · tax ${cents(tax)}</td><td class="r num"><b>${cents(sub + tax)}</b></td><td></td></tr></tbody></table></div>` : '<p class="small muted" style="margin:0">No lines yet. Add the repair below.</p>';
+      lineBox.querySelectorAll('[data-ep]').forEach(i => i.onchange = () => { const v = parseFloat(i.value); const l = E.lines[+i.dataset.ep]; if (v > 0) { if (!l.orig && v < l.price) l.orig = l.price; l.price = Math.round(v * 100) / 100; if (l.orig && l.price >= l.orig) delete l.orig; } drawLines(); });
+      lineBox.querySelectorAll('[data-erm]').forEach(b => b.onclick = () => { E.lines.splice(+b.dataset.erm, 1); drawLines(); }); };
+    const addLine = l => { E.lines.push(l); drawLines(); toast('Added: ' + l.desc); };
+    const body = async () => {
+      L.querySelectorAll('[data-etab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.etab === tab));
+      const B = L.querySelector('#es-body');
+      if (tab === 'price') {
+        if (!S.rq) { B.innerHTML = '<p class="muted">Loading repair prices…</p>'; await S.rqP; }
+        const qq = (q || L.querySelector('#es-dev').value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const hits = qq ? Object.entries(S.rq.cats).flatMap(([k, cc]) => cc.models.map(m => ({k, m, c: cc})).filter(x => rqMatch(x, qq))).slice(0, 4) : [];
+        B.innerHTML = `<div class="field" style="margin:0"><label class="label" for="es-q">Search the price list</label><input id="es-q" value="${esc(q || L.querySelector('#es-dev').value)}" placeholder="13 pro max, s24 ultra, ps5…" autocomplete="off"></div>
+          ${hits.length ? hits.map((x, hi) => `<div class="stack" style="gap:6px"><b>${esc(rqDevice(x.k, x.m))}</b>
+            <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px">${x.c.cols.map((col, i) => [col, x.m.p[i], i]).filter(z => z[1]).map(([col, v, i]) => `<button data-erq="${hi}:${i}" style="justify-content:space-between;text-align:left;min-height:40px"><span>${esc(x.k === 'computer' ? x.m.n : rqColLabel(col, x.k, x.m))}</span><b class="num">${esc(v)}</b></button>`).join('')}</div></div>`).join('')
+            : `<p class="muted small" style="margin:0">${qq ? 'No match. Try fewer words, or use Custom line.' : 'Type the device.'}</p>`}`;
+        const inp = B.querySelector('#es-q'); let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = inp.value; body().then(() => { const n = L.querySelector('#es-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250); };
+        B.querySelectorAll('[data-erq]').forEach(b => b.onclick = () => { const [hi, i] = b.dataset.erq.split(':').map(Number); const x = hits[hi]; const v = x.m.p[i];
+          const price = to99(parseFloat(String(v).replace(/,/g, '').match(/\d+(\.\d+)?/)?.[0])); if (!(price > 0)) { toast('That one needs a quote. Use Custom line.'); return; }
+          const dev = L.querySelector('#es-dev'); if (!dev.value.trim()) dev.value = rqDevice(x.k, x.m);
+          addLine({desc: `${rqDevice(x.k, x.m)} ${rqRepairName(x.k, x.m, x.c.cols[i])}`, cat: x.k === 'console' ? 'Console repair' : 'Repair', price}); });
+      } else if (tab === 'diag') {
+        const dv = L.querySelector('#es-dev').value.trim(), on = x => dv ? `${x} · ${dv}` : x;
+        const opts = [[on('Diagnostic (Phone)'), 'Diagnostic', 29.99], [on('Diagnostic (Tablet)'), 'Diagnostic', 39.99], [on('Diagnostic (PC)'), 'Diagnostic', 49.99], [on('Diagnostic (Gaming Console)'), 'Diagnostic', 49.99],
+          [on('Labor (Phone)'), 'Labor (part provided)', 80], [on('Labor (Tablet)'), 'Labor (part provided)', 80], [on('Labor (Computer)'), 'Labor (part provided)', 100], [on('Labor (Console)'), 'Labor (part provided)', 100], [on('Water damage treatment'), 'Water damage treatment', 49.99]];
+        B.innerHTML = `<div class="stack" style="gap:6px">${opts.map(([d, cat, pr], i) => `<div class="row" style="gap:8px"><span style="flex:1">${esc(d)}</span><b class="num">${cents(pr)}</b><button data-eda="${i}" style="min-height:38px">Add</button></div>`).join('')}</div>`;
+        B.querySelectorAll('[data-eda]').forEach(b => b.onclick = () => { const [d, cat, price] = opts[+b.dataset.eda]; addLine({desc: d, cat, price}); });
+      } else {
+        B.innerHTML = `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field" style="flex:2;min-width:200px;margin:0"><label class="label" for="es-cd">What</label><input id="es-cd" placeholder="Frame straightening, housing, part on special order…"></div>
+          <div class="field" style="width:150px;margin:0"><label class="label" for="es-cc">Kind</label><select id="es-cc">${['Repair', 'Board-level repair', 'Console repair', 'Labor (part provided)', 'Accessory', 'Other', 'Discount'].map(k => `<option value="${k}">${esc(catLbl(k))}</option>`).join('')}</select></div>
+          <div class="field" style="width:110px;margin:0"><label class="label" for="es-cp">Price</label><input id="es-cp" inputmode="decimal" placeholder="0.00"></div><button id="es-ca" style="min-height:44px">Add line</button></div>`;
+        B.querySelector('#es-ca').onclick = () => { const d = B.querySelector('#es-cd').value.trim(), cat = B.querySelector('#es-cc').value; let pr = parseFloat(B.querySelector('#es-cp').value);
+          if (!d) { toast('Say what the line is.'); return; } if (!(pr > 0)) { toast('Enter the price.'); return; } if (cat === 'Discount') pr = -pr;
+          addLine({desc: d, cat, price: Math.round(pr * 100) / 100}); B.querySelector('#es-cd').value = ''; B.querySelector('#es-cp').value = ''; };
+      } };
+    L.querySelectorAll('[data-etab]').forEach(b => b.onclick = () => { tab = b.dataset.etab; body(); });
+    const err = L.querySelector('#es-err');
+    const collect = () => ({customerId: c.id, device: L.querySelector('#es-dev').value.trim(), imei: L.querySelector('#es-imei').value.trim(), note: L.querySelector('#es-note').value.trim(), lines: E.lines});
+    L.querySelector('#es-save').onclick = async ev => { err.textContent = ''; const x = collect();
+      if (!x.device) { err.textContent = 'Enter the device.'; return; } if (!x.lines.length) { err.textContent = 'Add at least one line.'; return; }
+      ev.target.disabled = true;
+      try { saved = await Store.estimateSave(S.user, S.store, saved?.id || null, x); toast(`Estimate E${saved.number} saved · ${cents(saved.total)}`);
+        L.querySelector('#es-pr').hidden = false; L.querySelector('#es-tk').hidden = false; ev.target.textContent = 'Save changes'; L.querySelector('h3').textContent = `Estimate E${saved.number} · ${c.name}`; after && after(); }
+      catch (e) { err.textContent = e.message; } ev.target.disabled = false; };
+    L.querySelector('#es-pr').onclick = () => saved && printEstimate(saved, c);
+    L.querySelector('#es-tk').onclick = async () => { if (!saved) return; close();
+      S.estFrom = saved.id; go('newticket', {draft: {customerId: c.id, device: saved.device, imei: saved.imei || '', issue: issueGuess(saved.device || ''), subject: saved.lines.map(l => l.desc.replace(saved.device || '', '').trim()).join(', ').slice(0, 120), estimate: saved.total}}); };
+    L.querySelector('#es-del') && (L.querySelector('#es-del').onclick = async () => { if (!confirm(`Delete estimate E${est.number}?`)) return;
+      try { await Store.estimateDelete(S.user, S.store, est.id); toast('Estimate deleted'); close(); after && after(); } catch (e) { err.textContent = e.message; } });
+    drawLines(); body(); });
 }
 async function chargeSheet(t, c, after, opts = {}){
   const set = await Store.settings(); let tab = opts.tab || 'price', q = t.device || '', added = 0, picked = null;
@@ -4970,11 +5077,12 @@ async function viewCustomer(el){
   el.innerHTML = `<div class="crumb"><a id="back">Customers</a><span class="muted">›</span><b>${esc(c.name)}</b></div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start">
     <div class="panel stack"><dl class="kv"><dt>Phone</dt><dd class="num">${fmtPhone(c.phone)}</dd><dt>Email</dt><dd>${esc(c.email || '—')}</dd><dt>Since</dt><dd>${fmtDate(c.createdAt)}</dd><dt>Found us</dt><dd>${esc(c.heardFrom || '—')}</dd><dt>Glass warranty</dt><dd id="cv-glass" class="small">—</dd><dt>Spent</dt><dd class="num">${cents(paid.reduce((a, i) => a + i.total, 0))}</dd></dl>
-      <div class="row"><button class="primary" id="cv-nt">+ New ticket</button><button id="cv-phone">New phone sale</button><button id="cv-sale">Quick sale</button><button id="cv-edit">Edit</button></div></div>
+      <div class="row"><button class="primary" id="cv-nt">+ New ticket</button><button id="cv-phone">New phone sale</button><button id="cv-sale">Quick sale</button>${ESTIMATES_READY ? '<button id="cv-est">Estimate</button>' : ''}<button id="cv-edit">Edit</button></div></div>
     <div class="stack">
       <div class="tbl"><table><thead><tr><th>#</th><th>Subject</th><th>Status</th><th>Created</th></tr></thead><tbody>
       ${mine.map(t => `<tr class="click" data-t="${t.id}"><td class="num">${t.number}</td><td>${esc(t.subject)}</td><td>${stPill(t.status)}</td><td class="small">${fmtDate(t.createdAt)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No tickets yet.</td></tr>'}
       </tbody></table></div>
+      ${ESTIMATES_READY ? '<div class="panel stack" id="cv-ests"><div class="row" style="justify-content:space-between"><h3>Estimates</h3><button id="cv-est2" style="min-height:34px">+ New estimate</button></div><div id="cv-estl" class="small muted">Loading…</div></div>' : ''}
       <div class="panel stack"><h3>Calls &amp; texts (GoHighLevel)</h3><div id="cv-ghl" class="small muted">Loading…</div></div>
       ${paid.length ? `<div class="tbl"><table><thead><tr><th>Invoice</th><th>Items</th><th class="r">Total</th><th>Date</th></tr></thead><tbody>${paid.map(i => `<tr><td class="num">${i.number}</td><td class="small">${i.lines.map(l => esc(l.desc)).join(', ')}</td><td class="r num">${cents(i.total)}</td><td class="small">${fmtDate(i.at)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     </div></div>`;
@@ -4983,6 +5091,10 @@ async function viewCustomer(el){
   $('#cv-sale').onclick = () => quickSale(c.id);
   $('#cv-phone').onclick = () => { S.ivPhone = true; quickSale(c.id); };
   $('#cv-edit').onclick = () => customerSheet(c, () => viewCustomer(el));
+  if (ESTIMATES_READY) { $('#cv-est').onclick = $('#cv-est2').onclick = () => estimateSheet(c, null, () => viewCustomer(el));
+    Store.estimates(c.id).then(es => { const box = $('#cv-estl'); if (!box) return;
+      box.classList.remove('muted'); box.innerHTML = es.length ? `<div class="tbl"><table><tbody>${es.map(x => `<tr class="click" data-est="${x.id}"><td class="num"><b>E${x.number}</b></td><td>${esc(x.device || '')}<div class="small muted">${esc((x.lines || []).map(l => l.desc).join(', '))}</div></td><td class="r num">${cents(x.total)}</td><td class="small">${fmtDate(x.at)}${x.ticketId ? ' <span class="pill ok">ticket made</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<span class="muted">No estimates yet. Use one for insurance quotes or when the customer wants a price in writing. Nothing comes out of stock.</span>';
+      box.querySelectorAll('[data-est]').forEach(tr => tr.onclick = () => estimateSheet(c, es.find(x => x.id === tr.dataset.est), () => viewCustomer(el))); }).catch(e => { const box = $('#cv-estl'); if (box) box.textContent = 'Couldn\'t load estimates: ' + e.message; }); }
   renderThread($('#cv-ghl'), S.store, c);
   if (c.phone) Store.glassWarranties(c.phone).then(ws => { const g = $('#cv-glass'); if (g) g.innerHTML = ws.length ? ws.map(w => `${w.kind === 'privacy' ? 'Privacy' : 'Regular'} · ${fmtDate(w.soldAt)}${w.replacements ? ` · replaced ${w.replacements}×` : ''}`).join('<br>') + `<div class="muted">Lifetime: new one for ${cents(GLASS.replace)} at the Register</div>` : 'None on file'; }).catch(() => {});
   el.querySelectorAll('tr[data-t]').forEach(tr => tr.onclick = () => go('ticket', {ticketId: tr.dataset.t}));
