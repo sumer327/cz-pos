@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796405124";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796408136";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1039,6 +1039,7 @@ const DemoStore = {
     d.invoices = d.invoices.filter(i => i.id !== id); this.save(d); return {ok: true, ticketId: inv.ticketId}; },
   async allInvoices(store){ return this.db().invoices.filter(i => !store || i.store === store); },
   async rsInvoiceCharge(emp, store, id){ throw new Error('RepairShopr invoices only exist in the live POS.'); },
+  async deviceSales(id){ return this.db().invoices.filter(i => (i.lines || []).some(l => l.deviceId === id)).sort((a, b) => new Date(b.at) - new Date(a.at)); },
   async invoiceRefs(cids, tids){ const d = this.db(); return {cust: Object.fromEntries(d.customers.filter(c => cids.includes(c.id)).map(c => [c.id, c])), tix: Object.fromEntries(d.tickets.filter(t => tids.includes(t.id)).map(t => [t.id, t]))}; },
   async findInvoices(emp, q){ const d = this.db(); const dg = String(q || '').replace(/\D/g, ''); if (!dg) return [];
     const C = Object.fromEntries(d.customers.map(c => [c.id, c])), T = Object.fromEntries(d.tickets.map(t => [t.id, t]));
@@ -1534,6 +1535,7 @@ const LiveStore = {
   async refund(emp, store, ref, approver){ const r = await this.rpc('pos_refund', {p_pin: this.pinFor(emp), p_store: store, p_ref: ref, p_approver_pin: approver && approver.id !== emp.id ? this.pinFor(approver) : null});
     this.keep(this.cI, [r]); const o = await this.sb.from('invoices_v').select('*').eq('id', ref.invoiceId).maybeSingle(); if (o.data) this.keep(this.cI, [o.data]); if (r.ticketId) { this.cT.delete(r.ticketId); await this.loadTicket(r.ticketId).catch(() => {}); } return r; },
   async rsInvoiceCharge(emp, store, id){ const r = await this.rpc('pos_rs_invoice_charge', {p_pin: this.pinFor(emp), p_store: store, p_inv: id}); this.cI.delete(id); this.keep(this.cT, [r]); return r; },
+  async deviceSales(id){ const {data, error} = await this.sb.from('invoices_v').select('*').contains('lines', [{deviceId: id}]).order('at', {ascending: false}); if (error) throw error; return data; },
   async invoiceRefs(cids, tids){ const chunk = (a, n = 150) => Array.from({length: Math.ceil(a.length / n)}, (_, i) => a.slice(i * n, i * n + n));
     const cs = (await Promise.all(chunk(cids).map(ids => this.sb.from('customers').select('id,name,phone').in('id', ids)))).flatMap(r => r.data || []);
     const ts = (await Promise.all(chunk(tids).map(ids => this.sb.from('tickets_v').select('id,number,device,subject,status').in('id', ids)))).flatMap(r => r.data || []);
@@ -7875,6 +7877,7 @@ function deviceSheet(d, after){
       <div class="stat"><span class="label">IMEI</span><span class="mono">${esc(d.imei || '—')}</span></div>
     </div>
     ${d.notes ? `<p class="small muted">${esc(d.notes)}</p>` : ''}
+    ${['sold', 'repair', 'hot', 'inventory'].includes(d.status) || d.soldAt ? '<div id="d-sale" class="small"></div>' : ''}
     ${!['sold', 'atlas', 'repair', 'wholesale'].includes(d.status) || ouListed(d) ? `<div class="row small" style="gap:8px;align-items:center">${ouListed(d) ? `<span class="pill ok">On OfferUp · ${cents(d.offerup.postedPrice)}${+d.offerup.price < +d.offerup.postedPrice ? ` → ${cents(d.offerup.price)} at next sync` : ''}</span>${d.offerup.url ? `<a href="${esc(d.offerup.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}${!['sold', 'atlas'].includes(d.status) ? '<button type="button" id="d-oud" style="min-height:30px;padding:2px 10px">Lower OfferUp price</button>' : ''}` : `<span class="pill warn">Not on OfferUp yet</span><span class="muted">Post it with <b>Ref #${d.stockNo}</b> as the last line of the description.</span><button type="button" id="d-oupost" class="primary" style="min-height:30px;padding:2px 10px">Posted on OfferUp</button>`}${ouListed(d) && d.offerup.postedAt && !d.offerup.id ? `<span class="muted">posted ${ago(d.offerup.postedAt)}${d.offerup.postedBy ? ' by ' + esc(staffName(d.offerup.postedBy)) : ''}</span><button type="button" id="d-ouun" style="min-height:30px;padding:2px 10px">Undo</button>` : ''}</div>` : ''}
     <div class="grid g2"><div class="field"><label class="label" for="d-imei">IMEI / serial</label><input id="d-imei" value="${esc(d.imei || '')}" inputmode="numeric" autocomplete="off" placeholder="Dial *#06# or check Settings"></div>
       ${can(2) || COST_OPEN ? `<div class="field"><label class="label" for="d-cost">Our cost</label><input id="d-cost" inputmode="decimal" value="${+d.cost ? d.cost : ''}" placeholder="What we paid"></div>` : ''}</div>
@@ -7890,6 +7893,15 @@ function deviceSheet(d, after){
     <button class="primary" id="d-save">Save</button>`,
     (L, close) => {
       L.querySelector('#d-lbl').onclick = () => labelSheet(d);
+      /* Dec 4 (Josh): searching a sold phone's IMEI / stock # showed only how we bought it. Show who bought it and the invoice. */
+      const saleBox = L.querySelector('#d-sale');
+      if (saleBox) Store.deviceSales(d.id).then(async ivs => { if (!ivs.length) { saleBox.remove(); return; }
+        const ref = await Store.invoiceRefs([...new Set(ivs.map(i => i.customerId).filter(Boolean))], []).catch(() => ({cust: {}}));
+        saleBox.innerHTML = `<div class="banner ${ivs.some(i => i.total < 0) ? 'warn' : 'ok'} stack" style="gap:6px">${ivs.map(i => { const cu = ref.cust[i.customerId];
+          return `<div><b>${i.total < 0 ? 'Refunded' : i.paid === false ? 'On unpaid invoice' : 'Sold'} ${fmtDate(i.at)}</b> · ${STORES[i.store] || i.store} · invoice <a data-dsinv="${i.id}" style="color:var(--accent);cursor:pointer;font-weight:700">#${i.number}</a> · ${cents(Math.abs(i.total))}${i.by ? ' · ' + esc(staffName(i.by)) : ''}<br>
+            ${cu ? `Customer: <a data-dscu="${cu.id}" style="color:var(--accent);cursor:pointer;font-weight:700">${esc(cu.name)}</a> · <span class="num">${fmtPhone(cu.phone)}</span>${cu.email ? ' · ' + esc(cu.email) : ''}` : '<span class="muted">No customer on the invoice (walk-in)</span>'}</div>`; }).join('')}</div>`;
+        saleBox.querySelectorAll('[data-dsinv]').forEach(a => a.onclick = () => { close(); go('invoice', {invoiceId: a.dataset.dsinv}); });
+        saleBox.querySelectorAll('[data-dscu]').forEach(a => a.onclick = () => { close(); go('customer', {customerId: a.dataset.dscu}); }); }).catch(() => saleBox.remove());
       L.querySelector('#d-oud') && (L.querySelector('#d-oud').onclick = () => { close(); ouDropSheet(d, after); });
       L.querySelector('#d-oupost') && (L.querySelector('#d-oupost').onclick = () => { close(); ouPostSheet(d, after); });
       L.querySelector('#d-ouun') && (L.querySelector('#d-ouun').onclick = async () => { try { await Store.offerupMark(S.user, S.store, d.id, null); close(); toast(`#${d.stockNo} is back on Needs OfferUp`); after && after(); } catch (e) { toast(e.message); } });
