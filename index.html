@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796319982";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796344310";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1404,6 +1404,8 @@ const LiveStore = {
     try { const {data, error} = await this.sb.functions.invoke('approvals-alert', {body: {kind: 'request', id: r.id}}); if (error || data?.error) r.slackFail = true; } catch { r.slackFail = true; } return r; },
   async overrideLog(approver, store, what, why, by){ const r = await this.rpc('pos_override_log', {p_pin: this.pinFor(approver), p_store: store, p_what: what, p_reason: why || '', p_by: by}); if (r?.id) await this.sb.functions.invoke('approvals-alert', {body: {kind: 'used', id: r.id}}).catch(() => {}); return r; },
   async payoutAlert(id){ const {data, error} = await this.sb.functions.invoke('payout-alert', {body: {buybackId: id}}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
+  /* Dec 3 '26 (Sam): manager removes a buy that didn't happen (seller backed out after it was rung up) */
+  async buybackVoid(emp, store, id, reason){ return this.rpc('pos_buyback_void', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason}); },
   async buybackPayoutEdit(emp, store, id, payout, split, to, reason){ return this.rpc('pos_buyback_payout_edit', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_payout: payout, p_split: payout === 'Split' ? split : null, p_to: to || '', p_reason: reason || ''}); },
   async buybackPayTo(emp, store, id, to){ return this.rpc('pos_buyback_payto', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_to: to}); },
   async repairUpdate(emp, store, id, patch, note){ return this.rpc('pos_repair_update', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_patch: patch, p_note: note || null}); },
@@ -6240,6 +6242,7 @@ function printLabels(devs){ if (!devs.length) return; const hs = devs.map(labelH
   printHTML(devs.length + ' labels', hs.map(h => `<div class="lb">${h.body}</div>`).join(''), css); }
 /* Buyback record: everything about how we bought a device (the digital version of the old hand-signed buy form):
    seller + ID, the counter test (pass / fail per item), condition, battery, notes, the IMEI check, what we paid and how. */
+const BB_VOID_READY = false;   /* Dec 3 '26: turned on once the pos_buyback_void database function is in */
 async function buybackRecordSheet(bbId, dvId){
   const [bb, devs] = await Promise.all([Store.buyback(bbId), Store.devices()]); const dv = devs.find(x => x.id === dvId) || null;
   if (!bb) { toast('Buyback not found.'); return; }
@@ -6273,7 +6276,15 @@ async function buybackRecordSheet(bbId, dvId){
           : '<p class="small muted">No IMEI check on file for this IMEI.</p>')}
         ${dv ? sect('Now', row('Status', esc(STATUS_LABEL[dv.status] || dv.status)) + row('Our cost', cents((+dv.cost || 0) + (+dv.partsCost || 0)) + (+dv.partsCost ? ` <span class="muted">(${cents(dv.cost)} + ${cents(dv.partsCost)} parts)</span>` : '')) + (dv.status === 'sold' && dv.soldPrice ? row('Sold', `${cents(dv.soldPrice)}${dv.soldAt ? ' · ' + fmtDate(dv.soldAt) : ''}${dv.channel ? ' · ' + esc(dv.channel) : ''}`) : '')) : ''}
       </div></div>
-    <div class="row" style="gap:8px"><button class="primary" id="bbr-bos">Bill of sale (signed form)</button>${dv ? '<button id="bbr-dev">Open device</button>' : ''}<button id="bbr-pay" title="Managers: fix how the seller was paid (e.g. an app limit, so part went in cash)">Change payment</button></div>`, (L, close) => {
+    <div class="row" style="gap:8px"><button class="primary" id="bbr-bos">Bill of sale (signed form)</button>${dv ? '<button id="bbr-dev">Open device</button>' : ''}<button id="bbr-pay" title="Managers: fix how the seller was paid (e.g. an app limit, so part went in cash)">Change payment</button>${BB_VOID_READY ? '' : '<!--'}<button id="bbr-void" title="Managers: the seller backed out after it was rung up" style="color:var(--bad)">Remove this buy</button>${BB_VOID_READY ? '' : '-->'}</div>`, (L, close) => {
+    L.querySelector('#bbr-void') && (L.querySelector('#bbr-void').onclick = async () => { close(); const who = ['owner', 'manager'].includes(S.user.role) ? S.user : await askPin('Manager PIN to remove a buy', 2); if (!who) return;
+      sheet(`<div class="row" style="justify-content:space-between"><h3>Remove buy ${esc(bb.store)}${esc(String(bb.receiptNo || ''))}</h3><button data-close>Close</button></div>
+        <p style="margin:0">Use this only when the buy <b>didn't happen</b> (the seller backed out after it was rung up). It comes off the Buyback Log, today's numbers and inventory${dv ? ` (#${dv.stockNo} ${esc(dv.model || '')})` : ''}.</p>
+        ${bb.payout && bb.payout !== 'Cash' ? `<div class="banner warn small">This was rung up as <b>${esc(bb.payout)}</b>${bb.paid ? ' ' + money(bb.paid) : ''}. Make sure nobody actually sent the money.</div>` : ''}
+        <div class="field"><label class="label" for="bv-r">Why <span style="color:var(--bad)">required</span></label><input id="bv-r" placeholder="Seller backed out after we quoted $900"></div>
+        <div class="err" id="bv-e" role="alert"></div><button class="primary" id="bv-go" style="background:var(--bad);border-color:var(--bad)">Remove this buy</button>`, (L2, close2) => {
+        L2.querySelector('#bv-go').onclick = async () => { const r = L2.querySelector('#bv-r').value.trim(); if (!r) { L2.querySelector('#bv-e').textContent = 'Say why it is being removed.'; return; }
+          try { await Store.buybackVoid(who, S.store, bb.id, r); close2(); toast(`Buy ${bb.store}${bb.receiptNo} removed`); go(S.tab || 'dashboard'); } catch (er) { L2.querySelector('#bv-e').textContent = er.message; } }; }); });
     L.querySelector('#bbr-pay').onclick = async () => { close(); const who = ['owner', 'manager'].includes(S.user.role) ? S.user : await askPin('Manager PIN to change a buyback payment', 2); if (!who) return; bbPayEditSheet(bb, () => buybackRecordSheet(bbId, dvId), who); };
     L.querySelector('.sheet .panel').classList.add('wide');
     L.querySelector('#bbr-bos').onclick = () => bosSheet(bb.id, dvId);
