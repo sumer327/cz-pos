@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796405012";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796405124";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -3495,8 +3495,8 @@ function paySheet(t, c, opts = {}){
   });
 }
 /* ---------- ESTIMATES (Dec 4, Josh): a written quote on the customer's page. No ticket, no invoice, nothing comes out of stock. ---------- */
-const ESTIMATES_READY = false;
-const INV_NOTES_READY = false;   /* invoices.note column + pos_invoice_note (v126) */
+const ESTIMATES_READY = true;
+const INV_NOTES_READY = true;   /* invoices.note column + pos_invoice_note (v126) */
 function estimateHTML(e, c){
   const si = STORE_INFO[e.store] || {}; const row = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;${st}"><span>${a}</span><span>${b}</span></div>`;
   const valid = new Date(new Date(e.at).getTime() + 30 * 864e5);
