@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796426295";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796427283";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4256,12 +4256,37 @@ const NONHOT_SWAPPA = false;
 const isHot = d => HOT_STOCK.includes(String(d.model || '').toUpperCase().replace(/\s+/g, ' ').trim());
 const swMarkup = s => { const b = [[500, .10], [1000, .08], [1500, .06], [Infinity, .05]]; let m = 0, lo = 0; for (const [hi, r] of b) { if (s > lo) m += (Math.min(s, hi) - lo) * r; lo = hi; } return m; };
 const swRetail = s => s > 0 ? Math.max(9.99, Math.round((s + swMarkup(s)) / 10) * 10 - 0.01) : null;
+/* Swappa averages are noisy (a thin market can make 512GB cheaper than 256GB), so every shelf price is laddered:
+   a bigger storage size is always at least $20 (or 4%) above the smaller one, AT&T / Other never above Unlocked,
+   and a newer iPhone (same tier, carrier and storage) is always at least $20 above the older one. Hot-list sheet prices are fixed anchors; the ladder only ever pushes prices UP. */
+const srGb = s => { const m = String(s || '').match(/(\d+)(gb|tb|mm)/); return m ? +m[1] * (m[2] === 'tb' ? 1024 : 1) : null; };
+const srStep = p => Math.max(20, Math.round(p * 0.04));
+const srR = p => Math.max(29.99, Math.ceil((p + 0.01) / 10) * 10 - 0.01);
+function srShelfBuild(){
+  if (!SR) return; const shelf = new Map(), all = [...SR.by.values()].flat();
+  const hotRow = r => r[0] === 'phone' && HOT_STOCK.includes(String(r[5] || '').toUpperCase().replace(/\s+/g, ' ').trim());
+  const uOf = r => (SR.by.get(r[1]) || []).find(x => x[2] === 'U' && x[3] === r[3]);
+  all.forEach(r => { let p = r[4];
+    if (!hotRow(r)) { const sw = r[8] || (r[0] === 'phone' && uOf(r)?.[8]); if (sw) { p = swRetail(sw); if (!r[8] && r[0] === 'phone') { const u = uOf(r); if (u) p = p - Math.max(0, u[4] - r[4]); } } }
+    shelf.set(r, srR(p)); });
+  const fixed = r => hotRow(r);
+  const bump = (r, min) => { if (!fixed(r) && shelf.get(r) < min) shelf.set(r, srR(min)); };
+  for (let pass = 0; pass < 3; pass++) {
+    /* storage: bigger is never cheaper (same model, carrier / Wi-Fi) */
+    SR.by.forEach(rows => { const g = new Map(); rows.forEach(r => { const k = r[2] + '|' + (r[0] === 'mac' ? '' : ''); if (!g.has(k)) g.set(k, []); g.get(k).push(r); });
+      g.forEach(rs => { rs = rs.filter(r => srGb(r[3]) != null).sort((a, b) => srGb(a[3]) - srGb(b[3])); for (let i = 1; i < rs.length; i++) if (srGb(rs[i][3]) > srGb(rs[i - 1][3])) bump(rs[i], shelf.get(rs[i - 1]) + srStep(shelf.get(rs[i - 1]))); }); });
+    /* carrier: unlocked is never cheaper than AT&T / Other */
+    all.filter(r => r[0] === 'phone' && r[2] === 'U').forEach(u => (SR.by.get(u[1]) || []).filter(x => x[2] !== 'U' && x[3] === u[3]).forEach(x => bump(u, shelf.get(x))));
+    /* generation: iPhone N+1 never cheaper than iPhone N (same tier, carrier, storage) */
+    const gen = new Map(); all.filter(r => r[0] === 'phone').forEach(r => { const m = r[1].match(/^iphone (\d+)\s*(plus|pro max|pro|mini|e)?$/); if (!m) return; const k = (m[2] || '') + '|' + r[2] + '|' + r[3]; if (!gen.has(k)) gen.set(k, []); gen.get(k).push([+m[1], r]); });
+    gen.forEach(xs => { xs.sort((a, b) => a[0] - b[0]); for (let i = 1; i < xs.length; i++) bump(xs[i][1], shelf.get(xs[i - 1][1]) + 20); });
+  }
+  SR.shelf = shelf; }
 function swShelf(d, sh){
-  if (!NONHOT_SWAPPA || !sh || !sh.swappa || isHot(d) || swIsNew(d)) return null;
-  const r = sh.row, own = swRetail(sh.swappa);
-  if (r[0] === 'phone' && sh.swBase === 'Unlocked') {   /* AT&T / Other: unlocked Swappa price, less the gap the price sheet keeps between unlocked and this carrier */
-    const u = (SR.by.get(r[1]) || []).find(x => x[2] === 'U' && x[3] === r[3]); return u ? Math.max(9.99, own - Math.max(0, u[4] - sh.price)) : null; }
-  return own; }
+  if (!NONHOT_SWAPPA || !sh || isHot(d) || swIsNew(d)) return null;
+  if (!SR.shelf) srShelfBuild(); let p = SR.shelf.get(sh.row); if (!p) return null;
+  const c = devCost(d); if (c > 0 && p < c + SW_FLOOR) p = srR(c + SW_FLOOR);   /* never below what we paid + $65 */
+  return p !== sh.price ? p : null; }
 function retailPrice(d){
   if (/lock|financ|blacklist|bad imei/i.test((d.carrier || '').replace(/unlocked/ig, ''))) return null;
   if (d.priceSetAt && +d.listPrice > 0) return +d.listPrice;   /* v89: a price typed on the device page beats the price sheet */
