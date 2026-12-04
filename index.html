@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796408356";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796426295";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4248,10 +4248,24 @@ function srMissing(d){ if (!SR || !d?.model || sheetRetail(d)) return '';
   if (noGb && noCar && gbs.some(g => hit({storage: g, carrier: 'Unlocked'}))) return 'storage and carrier';
   return ''; }
 const srMissingNote = d => { const m = srMissing(d); return m ? `On the price sheet, but the ${m} ${m.includes(' and ') ? 'are' : 'is'} blank: edit the device and add ${m.includes(' and ') ? 'them' : 'it'} to get the price` : ''; };
+/* Dec 4 '26 (Sam): non-hot-list devices (newer iPhones, Samsungs, iPads, Macs, watches, consoles...) are priced off what they sell for on Swappa,
+   a little above it because walk-ins pay a bit more than Swappa. The markup steps down as the price goes up, like tax brackets:
+   10% on the first $500 of the Swappa price, 8% on $500-$1,000, 6% on $1,000-$1,500, 5% above $1,500. Rounded to $x9.99.
+   Hot-list phones and new / sealed devices keep the price sheet. A price typed on the device still wins. */
+const NONHOT_SWAPPA = false;
+const isHot = d => HOT_STOCK.includes(String(d.model || '').toUpperCase().replace(/\s+/g, ' ').trim());
+const swMarkup = s => { const b = [[500, .10], [1000, .08], [1500, .06], [Infinity, .05]]; let m = 0, lo = 0; for (const [hi, r] of b) { if (s > lo) m += (Math.min(s, hi) - lo) * r; lo = hi; } return m; };
+const swRetail = s => s > 0 ? Math.max(9.99, Math.round((s + swMarkup(s)) / 10) * 10 - 0.01) : null;
+function swShelf(d, sh){
+  if (!NONHOT_SWAPPA || !sh || !sh.swappa || isHot(d) || swIsNew(d)) return null;
+  const r = sh.row, own = swRetail(sh.swappa);
+  if (r[0] === 'phone' && sh.swBase === 'Unlocked') {   /* AT&T / Other: unlocked Swappa price, less the gap the price sheet keeps between unlocked and this carrier */
+    const u = (SR.by.get(r[1]) || []).find(x => x[2] === 'U' && x[3] === r[3]); return u ? Math.max(9.99, own - Math.max(0, u[4] - sh.price)) : null; }
+  return own; }
 function retailPrice(d){
   if (/lock|financ|blacklist|bad imei/i.test((d.carrier || '').replace(/unlocked/ig, ''))) return null;
   if (d.priceSetAt && +d.listPrice > 0) return +d.listPrice;   /* v89: a price typed on the device page beats the price sheet */
-  const sh = sheetRetail(d); if (sh) return sh.price;
+  const sh = sheetRetail(d); if (sh) return swShelf(d, sh) || sh.price;
   const sp = +(d.sheetPrice || d.checklist?.sheetPrice || 0) || null;   /* stamped at buyback from the MASTER BUYBACK SHEET retail column (iPads, watches, consoles, Macs...) */
   const k = RETAIL_IDX[rKey(d.model)]; if (!k) return sp; const r = RETAIL[k];
   const gb = gbOf(d.storage); const i = gb == null ? -1 : r.s.indexOf(gb); if (i < 0) return sp;
