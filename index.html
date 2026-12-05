@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796428419";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796434709";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1155,6 +1155,10 @@ const DemoStore = {
   async addRefurb(emp, store, model, ref, reason){ const d = this.db(); this.refurbAdd(d, emp, store, model, ref, reason); this.save(d); },
   async addRma(emp, store, partId, reason, refId){ const d = this.db(); const p = d.parts.find(x => x.id === partId); if (!p) throw new Error('Pick the part.'); if (!reason?.trim()) throw new Error('Say why it is defective.'); this.rmaAdd(d, emp, store, p, reason.trim(), refId || null); this.save(d); },
   async rmaLog(){ return this.db().rmaLog; },
+  async rmaRemove(emp, store, id, reason, restock){ const d = this.db(); const r = d.rmaLog.find(x => x.id === id); if (!r) throw new Error('That RMA part is already gone.'); if (r.status !== 'held') throw new Error("That part already shipped back to Sentrix, so it can't be taken off.");
+    d.rmaLog = d.rmaLog.filter(x => x.id !== id); if (restock && r.partId) { const p = d.parts.find(x => x.id === r.partId); if (p) p.qty[r.store] = (p.qty[r.store] || 0) + 1; }
+    const t = r.refId && d.tickets.find(x => x.id === r.refId); if (t) t.comments.unshift({id: uid(), at: now(), who: emp.id, sys: true, text: `Taken off RMA: ${r.name}${reason ? ' · ' + reason : ''}`});
+    this.log(d, emp.id, r.store, 'RMA -1', r.name); this.save(d); return {ok: true}; },
   async rmaLoose(emp, store, name, reason, refId, orderId){ const d = this.db(); const o = orderId && d.partOrders.find(x => x.id === orderId); const nm = (name || o?.name || '').trim(); if (!nm) throw new Error('Type the part.'); if (!reason?.trim()) throw new Error('Say why it is going back.'); if (orderId && d.rmaLog.some(x => x.orderId === orderId)) throw new Error('That part is already in RMA.');
     d.rmaLog.unshift({id: uid(), at: now(), store, partId: null, name: nm, screen: /lcd|oled|xo7|x07|aq7|incell|digitizer|display|screen/i.test(nm), reason: reason.trim(), refId: refId || null, orderId: orderId || null, by: emp.id, status: 'held'});
     const t = refId && d.tickets.find(x => x.id === refId); if (t) { t.comments.unshift({id: uid(), at: now(), who: emp.id, sys: true, text: `Sent to RMA: ${nm} · ${reason.trim()}`}); t.updatedAt = now(); }
@@ -1570,6 +1574,7 @@ const LiveStore = {
   async addRefurb(emp, store, model, ref, reason){ return this.rpc('pos_refurb_add', {p_pin: this.pinFor(emp), p_store: store, p_model: model, p_ref: ref || '', p_reason: reason || ''}); },
   async addRma(emp, store, partId, reason, refId){ return this.rpc('pos_rma_add', {p_pin: this.pinFor(emp), p_store: store, p_part: partId, p_reason: reason, p_ref: refId || null}); },
   async rmaLoose(emp, store, name, reason, refId, orderId){ return this.rpc('pos_rma_add_loose', {p_pin: this.pinFor(emp), p_store: store, p_name: name || '', p_reason: reason, p_ref: refId || null, p_order: orderId || null}); },
+  async rmaRemove(emp, store, id, reason, restock){ return this.rpc('pos_rma_remove', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason || '', p_restock: !!restock}); },
   async rmaLog(){ const {data, error} = await this.sb.from('rma_v').select('*').order('at', {ascending: false}).limit(500); if (error) throw error; return data; },
   async refurbLog(){ const {data, error} = await this.sb.from('refurb_v').select('*').order('at', {ascending: false}).limit(500); if (error) throw error;
     const count = {DZ: 0, BV: 0, PT: 0}; data.filter(x => x.status === 'held').forEach(x => { count[x.store] = (count[x.store] || 0) + 1; }); return {log: data, count}; },
@@ -2626,7 +2631,7 @@ async function viewTicket(el){
           <div class="row" style="margin-top:8px;align-items:flex-start">${partPickHTML('t-part', 'Type the part, e.g. 13 pro screen')}<button id="t-usepart">Use part</button></div></details>` : `<div class="row"><button id="t-rma" title="Put a part from this ticket in the RMA bin: a special-order part that won't be used, or an old part we installed before that's still under Sentrix warranty">+ Add to RMA</button><button id="t-refurb" title="Put a screen from this ticket in the refurb bin">+ Add to refurb</button></div>`}
         ${myOrders.length ? `<div class="stack" style="gap:6px"><span class="label">Special orders</span>${myOrders.map(o => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(poOrdTitle(o))}${o.cost ? ` <span class="small muted">· ${cents(o.cost)}</span>` : ''}${o.rush ? ' <span class="pill bad">rush</span>' : ''}</span><span class="row" style="gap:6px"><span class="pill ${o.status === 'received' ? 'ok' : o.status === 'ordered' ? 'acc' : 'warn'}">${poSt(o)}${o.ref ? ' · ' + esc(o.ref) : ''}</span>${rmaOrd.has(o.id) ? ' <span class="pill warn">in RMA</span>' : ''}${poEditBtns(o)}</span></div>`).join('')}</div>` : ''}
         ${myRf.length ? `<div class="stack" style="gap:6px"><span class="label">Sent to refurb</span>${myRf.map(x => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(x.model)} <span class="small muted">· ${esc(x.reason || '')} · ${fmtDate(x.at)}</span></span><span class="row" style="gap:6px"><span class="pill ${x.status === 'held' ? 'warn' : 'ok'}">${x.status === 'held' ? 'in bin' : 'shipped'}</span><button data-rflo="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px">Label</button></span></div>`).join('')}</div>` : ''}
-        ${myRma.length ? `<div class="stack" style="gap:6px"><span class="label">Sent to RMA</span>${myRma.map(x => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(x.name)} <span class="small muted">· ${esc(x.reason || '')} · ${fmtDate(x.at)}</span></span><span class="row" style="gap:6px"><span class="pill ${x.status === 'held' ? 'warn' : 'ok'}">${x.status === 'held' ? 'in RMA bin' : 'shipped'}</span><button data-rmlo="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button></span></div>`).join('')}</div>` : ''}
+        ${myRma.length ? `<div class="stack" style="gap:6px"><span class="label">Sent to RMA</span>${myRma.map(x => `<div class="row" style="justify-content:space-between;gap:8px"><span>${esc(x.name)} <span class="small muted">· ${esc(x.reason || '')} · ${fmtDate(x.at)}</span></span><span class="row" style="gap:6px"><span class="pill ${x.status === 'held' ? 'warn' : 'ok'}">${x.status === 'held' ? 'in RMA bin' : 'shipped'}</span><button data-rmlo="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button>${RMA_REMOVE_READY && x.status === 'held' ? `<button data-rmrm="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px" title="Added by mistake? Take it off RMA.">✕ Remove</button>` : ''}</span></div>`).join('')}</div>` : ''}
       </div>
     </div>
     <div class="stack">
@@ -2799,6 +2804,7 @@ Close it anyway?`)) { e.target.value = t.status; return; }
   (async () => { const as = [...el.querySelectorAll('[data-tph]')]; if (!as.length) return; const m = await Store.photoUrls([...new Set(as.map(a => a.dataset.tph))]).catch(() => ({}));
     as.forEach(a => { const u = m[a.dataset.tph]; if (u) { a.href = u; a.querySelector('img').src = u; } }); })();
   renderThread($('#t-ghl'), t.store, c);
+  el.querySelectorAll('[data-rmrm]').forEach(b => b.onclick = () => rmaRemoveSheet(myRma.find(y => y.id === b.dataset.rmrm), () => { Store.cT?.delete?.(t.id); go('ticket', {ticketId: t.id}); }));
   el.querySelectorAll('[data-rmlo]').forEach(b => b.onclick = () => { const x = myRma.find(y => y.id === b.dataset.rmlo); binLabelSheet('RMA', {name: x.name, device: t.device, reason: x.reason, ticket: t.number, store: x.store, by: x.by, at: x.at}); });
   el.querySelectorAll('[data-rflo]').forEach(b => b.onclick = () => { const x = myRf.find(y => y.id === b.dataset.rflo); binLabelSheet('REFURB', {name: x.model, device: t.device, reason: x.reason, ticket: t.number, store: x.store, by: x.by, at: x.at}); });
   /* Nov 28 (Sam): staff add parts to RMA / refurb by hand from the ticket — the POS can't foresee every case
@@ -3582,6 +3588,19 @@ async function estimateSheet(c, est, after){
     L.querySelector('#es-del') && (L.querySelector('#es-del').onclick = async () => { if (!confirm(`Delete estimate E${est.number}?`)) return;
       try { await Store.estimateDelete(S.user, S.store, est.id); toast('Estimate deleted'); close(); after && after(); } catch (e) { err.textContent = e.message; } });
     drawLines(); body(); });
+}
+/* Dec 4 (Josh): a part put in RMA by mistake couldn't be taken off. Anyone can take a part off RMA while it's still in the bin (not shipped). */
+const RMA_REMOVE_READY = false;
+function rmaRemoveSheet(x, after){
+  const fromShelf = x.partId && !x.refId;
+  sheet(`<div class="row" style="justify-content:space-between"><h3>Take off RMA?</h3><button data-close>Close</button></div>
+    <p style="margin:0"><b>${esc(x.name)}</b><br><span class="small muted">${esc(x.reason || '')} · ${fmtDate(x.at)}</span></p>
+    <div class="field" style="margin:0"><label class="label" for="rr-w">Why (optional)</label><input id="rr-w" placeholder="Added by mistake · wrong part · part works after all"></div>
+    ${x.partId ? `<label class="row" style="gap:8px"><input type="checkbox" id="rr-s" ${fromShelf ? 'checked' : ''} style="width:auto;min-height:auto"> Put it back on the shelf (+1 ${esc(x.name)})</label>` : ''}
+    <p class="err" id="rr-e" role="alert"></p><button class="primary" id="rr-go">Take it off RMA</button>`, (L, close) => {
+    L.querySelector('#rr-go').onclick = async e => { e.target.disabled = true;
+      try { await Store.rmaRemove(S.user, S.store, x.id, L.querySelector('#rr-w').value.trim(), !!L.querySelector('#rr-s')?.checked); close(); toast('Taken off RMA'); after && after(); }
+      catch (err) { L.querySelector('#rr-e').textContent = err.message; e.target.disabled = false; } }; });
 }
 async function chargeSheet(t, c, after, opts = {}){
   const set = await Store.settings(); let tab = opts.tab || 'price', q = t.device || '', added = 0, picked = null;
@@ -8251,7 +8270,7 @@ async function viewRmaRefurb(box, parts, re){
     <div class="panel stack"><div class="row" style="justify-content:space-between"><h2>RMA</h2><button id="rm-add">+ Log a defective part</button></div>
       <p class="muted small" style="margin:0">Goes up automatically when a part is replaced on a rework ticket. Log parts that arrive dead from Sentrix here too. The screen count is screens only; small parts are logged but kept out of it, same as today.</p>
       <div class="tbl"><table><thead><tr>${can(2) ? '<th></th>' : ''}<th>Part</th><th>Why</th><th>Store</th><th>When</th><th>By</th><th></th></tr></thead><tbody>
-      ${held.map(x => `<tr>${can(2) ? `<td><input type="checkbox" data-rmsel="${x.id}" style="width:auto;min-height:auto" aria-label="Select"></td>` : ''}<td>${esc(x.name)} ${x.screen ? '<span class="pill">screen</span>' : '<span class="pill">small part</span>'}</td><td class="small">${esc(x.reason)}</td><td>${x.store}</td><td class="small">${fmtDate(x.at)}</td><td class="small">${esc(staffName(x.by))}</td><td class="r"><button data-rml="${x.id}" style="min-height:30px;padding:2px 8px;font-size:12px">Label</button></td></tr>`).join('') || `<tr><td colspan="${can(2) ? 7 : 6}" class="muted">No RMA parts on hand.</td></tr>`}
+      ${held.map(x => `<tr>${can(2) ? `<td><input type="checkbox" data-rmsel="${x.id}" style="width:auto;min-height:auto" aria-label="Select"></td>` : ''}<td>${esc(x.name)} ${x.screen ? '<span class="pill">screen</span>' : '<span class="pill">small part</span>'}</td><td class="small">${esc(x.reason)}</td><td>${x.store}</td><td class="small">${fmtDate(x.at)}</td><td class="small">${esc(staffName(x.by))}</td><td class="r" style="white-space:nowrap"><button data-rml="${x.id}" style="min-height:30px;padding:2px 8px;font-size:12px">Label</button>${RMA_REMOVE_READY ? ` <button data-rmx="${x.id}" title="Added by mistake? Take it off RMA." style="min-height:30px;padding:2px 8px;font-size:12px">✕</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="${can(2) ? 7 : 6}" class="muted">No RMA parts on hand.</td></tr>`}
       </tbody></table></div>${can(2) && held.length ? '<button id="rm-ship">Ship selected to Sentrix</button>' : ''}</div>
     <div class="panel stack"><div class="row" style="justify-content:space-between"><h2>Refurb</h2><button id="rf-add">+ Add a refurb screen</button></div>
       <p class="muted small" style="margin:0">Goes up automatically on every Glass Only invoice line (any model, any quality). Add screens pulled from repair-stock phones or a customer's screen that turned out good with the button.</p>
@@ -8274,6 +8293,7 @@ async function viewRmaRefurb(box, parts, re){
     (L, close) => L.querySelector('#sh-go').onclick = async () => { const ids = [...box.querySelectorAll(sel + ':checked')].map(x => x.dataset[sel === '[data-rmsel]' ? 'rmsel' : 'rfsel']);
       if (!ids.length) { toast('Select the items in the box first.'); return; } const n = await Store.shipOut(S.user, S.store, kind, ids, L.querySelector('#sh-r').value.trim()); close(); toast(`${n} marked shipped`); re(); });
   const tnum = r => (String(r || '').match(/#(\d+)/) || [])[1] || '';
+  box.querySelectorAll('[data-rmx]').forEach(b => b.onclick = () => rmaRemoveSheet(held.find(y => y.id === b.dataset.rmx), re));
   box.querySelectorAll('[data-rml]').forEach(b => b.onclick = () => { const x = held.find(y => y.id === b.dataset.rml); binLabelSheet('RMA', {name: x.name, reason: x.reason, ticket: tnum(x.reason || x.ref), store: x.store, by: x.by, at: x.at}); });
   box.querySelectorAll('[data-rfl2]').forEach(b => b.onclick = () => { const x = rh.find(y => y.id === b.dataset.rfl2); binLabelSheet('REFURB', {name: 'Original screen · ' + x.model, reason: x.reason, ticket: tnum(x.ref), store: x.store, by: x.by, at: x.at}); });
   $('#rm-ship') && ($('#rm-ship').onclick = () => ship('rma', '[data-rmsel]'));
