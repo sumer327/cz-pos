@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796579810";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796583217";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1338,6 +1338,9 @@ const DemoStore = {
     if (b.action === 'buy') return {ok: true, test: true, tracking: '9400100000000000000000', labelUrl: '', shippoTx: 'demo', pdf: '', paypal: b.paypalTxn ? {ok: true} : null};
     return {ok: true}; },
   async shipLabel(emp, store, id, info){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {status: 'label', tracking: info.tracking, labelAt: now(), labelBy: emp.id, shipTo: info.shipTo, service: info.service, labelCost: info.cost, labelUrl: info.labelUrl, paypalTxn: info.paypalTxn || s.paypalTxn, paypalTrackedAt: info.paypalOk ? now() : null, paypalError: info.paypalOk ? null : info.paypalError || null, buyer: s.buyer || info.shipTo?.name || ''}); this.save(d); return s; },
+  async shipPaypalAddr(emp, store, id, p){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {paypalTo: p.to, paypalPayer: p.payer, shipTo: p.to, buyer: p.to?.name || p.payer, addrState: 'ok', addrNote: null}); this.save(d); return s; },
+  async shipSale(emp, store, id, sale){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {swappaSale: String(sale).toUpperCase(), addrState: 'sale'}); this.save(d); return s; },
+  async shipAddrClear(emp, store, id, note){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {addrState: 'cleared', addrNote: 'Cleared by ' + emp.name + ': ' + note}); this.save(d); return s; },
   async shipPaypal(emp, store, id, txn, ok, err){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {paypalTxn: txn || s.paypalTxn, paypalTrackedAt: ok ? now() : s.paypalTrackedAt, paypalError: ok ? null : err}); this.save(d); return s; },
   async updateShip(emp, store, id, patch){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, patch, {[patch.status + 'At']: now()}); this.log(d, emp.id, store, 'Shipping', `${s.label}: ${patch.status}${patch.tracking ? ' · ' + patch.tracking : ''}`); this.save(d); return s; },
   async reset(){ ls.set(this.k, null); try { localStorage.removeItem(this.k); } catch {} delete mem[this.k]; await this.init(); }
@@ -1643,6 +1646,10 @@ const LiveStore = {
   async ppEmails(){ const {data, error} = await this.sb.from('paypal_payments_v').select('*').gt('at', new Date(Date.now() - 21 * 864e5).toISOString()).order('at', {ascending: false}).limit(60); if (error) throw error; return data || []; },
   async ship(body){ const {data, error} = await this.sb.functions.invoke('ship', {body}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
   async shipLabel(emp, store, id, info){ return this.rpc('pos_ship_label', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_info: info}); },
+  /* Dec 6 '26 (Sam): the address comes only from the sale's own PayPal payment (ID read off the Swappa sale page) */
+  async shipPaypalAddr(emp, store, id, p){ return this.rpc('pos_ship_paypal_addr', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_txn: p.id, p_to: p.to, p_payer: p.payer || '', p_email: p.email || '', p_amount: p.amount || null}); },
+  async shipSale(emp, store, id, sale){ return this.rpc('pos_ship_sale', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_sale: sale}); },
+  async shipAddrClear(emp, store, id, note){ return this.rpc('pos_ship_addr_clear', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_note: note}); },
   async shipPaypal(emp, store, id, txn, ok, err){ return this.rpc('pos_ship_paypal', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_txn: txn || '', p_ok: !!ok, p_error: err || ''}); },
   async updateShip(emp, store, id, patch){ return this.rpc('pos_update_ship', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_status: patch.status, p_tracking: patch.tracking || ''}); },
   async signIn(email, password){ const {error} = await this.sb.auth.signInWithPassword({email, password}); if (error) throw error; }
@@ -7541,10 +7548,13 @@ async function viewSwappa(el){
     </tbody></table></div>`;
   const SHIP = {pull: 'Pull and pack', label: 'Label printed', shipped: 'Shipped'};
   if (W.tab === 'ship') body = `
-    <p class="muted small" style="margin:0">Sold devices waiting to ship. Pull it, power it off, pack it, then tap <b>Ship · print label</b>: pick the buyer's PayPal payment, pick the box, and the label prints. The tracking number goes on the PayPal payment by itself, and on the Swappa sale at the next sync (every 2 hours, 10 AM–8 PM): look for <b>✓ on Swappa</b>.</p>
+    <p class="muted small" style="margin:0">Sold devices waiting to ship. Pull it, power it off, pack it, then tap <b>Ship · print label</b>: the address is already locked in from the sale's own PayPal payment (read off the Swappa sale page, never guessed), pick the box, and the label prints. If Swappa and PayPal show different addresses, a manager checks it first. The tracking number goes on the PayPal payment by itself, and on the Swappa sale at the next sync (every 2 hours, 10 AM–8 PM): look for <b>✓ on Swappa</b>.</p>
     <div class="tbl"><table><thead><tr><th>Stock #</th><th>Device</th><th>Store</th><th>Buyer</th><th>Sold</th><th>Step</th><th></th></tr></thead><tbody>
-    ${myShips.map(x => { const sn = all.find(v => v.id === x.deviceId)?.stockNo || (String(x.label || '').match(/^#(\d+)/) || [])[1] || ''; return `<tr><td class="num" style="font-weight:800;font-size:15px">${sn ? '#' + sn : '—'}</td><td><b>${esc(String(x.label || '').replace(/^#\d+\s*/, ''))}</b></td><td>${x.store}</td><td class="small">${esc(x.buyer || '—')}${x.shipTo?.city ? `<div class="muted">${esc(x.shipTo.city)}, ${esc(x.shipTo.state || '')}</div>` : ''}${x.paypalTxn && !x.tracking ? '<div style="color:var(--ok)">✓ PayPal payment in</div>' : ''}</td><td class="small">${ago(x.at)}</td><td><span class="pill ${x.status === 'pull' ? 'bad' : 'acc'}">${SHIP[x.status]}</span>${x.tracking ? `<div class="mono small">${esc(x.tracking)}</div>` : ''}${x.tracking && (x.labelBy || x.paypalTxn) ? (x.paypalTrackedAt ? '<div class="small" style="color:var(--ok)">✓ on PayPal</div>' : ppWaiting(x.paypalError) || !x.paypalError ? `<div class="small" style="color:var(--warn,#b45309)">PayPal: waiting for PayPal to post the payment (up to 3 hrs) · goes on automatically</div>` : `<div class="small" style="color:var(--bad)" title="${esc(x.paypalError)}">Not on PayPal yet · ${esc(x.paypalError)}</div>`) : ''}${x.tracking ? (x.swappaPostedAt ? `<div class="small" style="color:var(--ok)" title="Added ${esc(fmtDate(x.swappaPostedAt))} ${esc(fmtTime(x.swappaPostedAt))}">✓ on Swappa · ${ago(x.swappaPostedAt)}</div>` : x.swappaError ? `<div class="small" style="color:var(--bad)" title="${esc(x.swappaError)}">Swappa: not added yet (retrying) · ${esc(x.swappaError)}</div>` : '<div class="small muted">Swappa: goes on at the next sync (every 2 hrs, 10–8)</div>') : ''}</td>
-      <td class="r" style="white-space:nowrap">${x.status === 'pull' ? `<button class="primary" data-shiplbl="${x.id}" ${btn}>Ship · print label</button> <button data-packed="${x.id}" ${btn}>Have tracking already</button>`
+    ${myShips.map(x => { const sn = all.find(v => v.id === x.deviceId)?.stockNo || (String(x.label || '').match(/^#(\d+)/) || [])[1] || ''; return `<tr><td class="num" style="font-weight:800;font-size:15px">${sn ? '#' + sn : '—'}</td><td><b>${esc(String(x.label || '').replace(/^#\d+\s*/, ''))}</b></td><td>${x.store}</td><td class="small">${esc(x.buyer || '—')}${x.shipTo?.city ? `<div class="muted">${esc(x.shipTo.city)}, ${esc(x.shipTo.state || '')}</div>` : ''}${x.status === 'pull' ? shipAddrBadge(x) : ''}</td><td class="small">${ago(x.at)}</td><td><span class="pill ${x.status === 'pull' ? 'bad' : 'acc'}">${SHIP[x.status]}</span>${x.tracking ? `<div class="mono small">${esc(x.tracking)}</div>` : ''}${x.tracking && (x.labelBy || x.paypalTxn) ? (x.paypalTrackedAt ? '<div class="small" style="color:var(--ok)">✓ on PayPal</div>' : ppWaiting(x.paypalError) || !x.paypalError ? `<div class="small" style="color:var(--warn,#b45309)">PayPal: waiting for PayPal to post the payment (up to 3 hrs) · goes on automatically</div>` : `<div class="small" style="color:var(--bad)" title="${esc(x.paypalError)}">Not on PayPal yet · ${esc(x.paypalError)}</div>`) : ''}${x.tracking ? (x.swappaPostedAt ? `<div class="small" style="color:var(--ok)" title="Added ${esc(fmtDate(x.swappaPostedAt))} ${esc(fmtTime(x.swappaPostedAt))}">✓ on Swappa · ${ago(x.swappaPostedAt)}</div>` : x.swappaError ? `<div class="small" style="color:var(--bad)" title="${esc(x.swappaError)}">Swappa: not added yet (retrying) · ${esc(x.swappaError)}</div>` : '<div class="small muted">Swappa: goes on at the next sync (every 2 hrs, 10–8)</div>') : ''}</td>
+      <td class="r" style="white-space:nowrap">${x.status === 'pull' ? (shipAddrReady(x) ? `<button class="primary" data-shiplbl="${x.id}" ${btn}>Ship · print label</button>${can(2) ? ` <button data-packed="${x.id}" ${btn}>Have tracking already</button>` : ''}`
+          : x.addrState === 'mismatch' ? `<button class="primary" data-shipaddr="${x.id}" ${btn}>Check address</button>`
+          : x.addrState === 'paypal' ? `<button data-shipaddr="${x.id}" ${btn}>Check PayPal now</button>`
+          : !x.swappaSale ? `<button class="primary" data-shipaddr="${x.id}" ${btn}>Add Swappa sale #</button>` : `<button data-shipaddr="${x.id}" ${btn}>Why can't I ship?</button>`)
         : `${x.labelUrl ? `<a class="small" href="${esc(x.labelUrl)}" target="_blank" rel="noopener">Label PDF</a> ` : ''}${x.tracking && (x.labelBy || x.paypalTxn) && !x.paypalTrackedAt ? `<button data-pptrack="${x.id}" ${btn}>Send to PayPal</button> ` : ''}<button class="primary" data-shipped="${x.id}" ${btn}>Shipped</button>`}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Nothing waiting to ship.</td></tr>'}
     </tbody></table></div>`;
   const shippedAll = ships.filter(x => x.status === 'shipped' && inS(x.store)).sort((a, b) => new Date(b.shippedAt || b.labelAt || b.at) - new Date(a.shippedAt || a.labelAt || a.at));
@@ -7632,10 +7642,12 @@ async function viewSwappa(el){
     (L, close) => L.querySelector('#pk-go').onclick = async () => { const t = L.querySelector('#pk-t').value.trim(); if (!t) return; await Store.updateShip(S.user, S.store, b.dataset.packed, {status: 'label', tracking: t}); close(); again(); }));
   el.querySelectorAll('[data-shipped]').forEach(b => b.onclick = async () => { await Store.updateShip(S.user, S.store, b.dataset.shipped, {status: 'shipped'}); toast('Marked shipped'); again(); });
   el.querySelectorAll('[data-shiplbl]').forEach(b => b.onclick = () => { const x = myShips.find(y => y.id === b.dataset.shiplbl); shipLabelSheet(x, all.find(d => d.id === x.deviceId), again); });
-  el.querySelectorAll('[data-pptrack]').forEach(b => b.onclick = () => { const x = myShips.find(y => y.id === b.dataset.pptrack); paypalPickSheet(x, all.find(d => d.id === x.deviceId), async pay => {
-    const pid = ppIds(pay);
-    try { const r = await Store.ship({action: 'paypal_track', paypalTxn: pid[0], paypalAlt: pid.slice(1), tracking: x.tracking}); await Store.shipPaypal(S.user, S.store, x.id, r.txn || pid[0], true); toast('Tracking added to the PayPal payment'); }
-    catch (e) { await Store.shipPaypal(S.user, S.store, x.id, pid[0], false, e.message).catch(() => {}); toast(ppWaiting(e.message) ? "PayPal hasn't posted this payment yet (it can take up to 3 hours). The POS adds the tracking automatically once it shows up, nothing else to do." : 'PayPal: ' + e.message); } again(); }); });
+  el.querySelectorAll('[data-shipaddr]').forEach(b => b.onclick = () => { const x = myShips.find(y => y.id === b.dataset.shipaddr); shipAddrSheet(x, all.find(d => d.id === x.deviceId), again); });
+  el.querySelectorAll('[data-pptrack]').forEach(b => b.onclick = async () => { const x = myShips.find(y => y.id === b.dataset.pptrack); const txn = x.saleTxn || x.paypalTxn;
+    if (!txn) { toast("This shipment has no PayPal payment ID from its Swappa sale, so tracking can't go on PayPal."); return; }
+    b.disabled = true;
+    try { const r = await Store.ship({action: 'paypal_track', paypalTxn: txn, tracking: x.tracking}); await Store.shipPaypal(S.user, S.store, x.id, r.txn || txn, true); toast('Tracking added to the PayPal payment'); }
+    catch (e) { await Store.shipPaypal(S.user, S.store, x.id, txn, false, e.message).catch(() => {}); toast(ppWaiting(e.message) ? "PayPal hasn't posted this payment yet (it can take up to 3 hours). The POS adds the tracking automatically once it shows up, nothing else to do." : 'PayPal: ' + e.message); } again(); });
 }
 /* ---------- Swappa shipping: label from the POS (Shippo) + tracking onto the buyer's PayPal payment ----------
    SHIP_LIVE false = labels are test labels (free, not real) until we've checked one end to end. */
@@ -7666,8 +7678,13 @@ async function retryPaypalTracking(ships){
   const due = ships.filter(x => x.tracking && x.paypalTxn && !x.paypalTrackedAt && x.status !== 'pull' && Date.now() - new Date(x.labelAt || x.at) < 10 * 864e5);
   if (!due.length || Date.now() - PP_RETRY_AT < 10 * 60e3 || !S.user || Store.mode === 'demo') return 0;
   PP_RETRY_AT = Date.now(); let n = 0;
+  /* Dec 6 '26: shipments with the PayPal ID from their own Swappa sale page go straight to that payment */
+  for (const x of due.filter(y => y.saleTxn)) {
+    try { const r = await Store.ship({action: 'paypal_track', paypalTxn: x.saleTxn, tracking: x.tracking}); await Store.shipPaypal(S.user, x.store, x.id, r.txn || x.saleTxn, true); n++; }
+    catch (e) { await Store.shipPaypal(S.user, x.store, x.id, x.saleTxn, false, e.message).catch(() => {}); } }
+  const old = due.filter(y => !y.saleTxn); if (!old.length) return n;
   const list = await paypalRecent(true).catch(() => []);
-  for (const x of due) { const pay = list.find(p => (p.ids || []).includes(x.paypalTxn) || p.id === x.paypalTxn);
+  for (const x of old) { const pay = list.find(p => (p.ids || []).includes(x.paypalTxn) || p.id === x.paypalTxn);
     if (!pay?.sellerId) continue;
     try { const r = await Store.ship({action: 'paypal_track', paypalTxn: pay.sellerId, paypalAlt: ppIds(pay).filter(i => i !== pay.sellerId), tracking: x.tracking}); await Store.shipPaypal(S.user, x.store, x.id, r.txn || pay.sellerId, true); n++; }
     catch (e) { await Store.shipPaypal(S.user, x.store, x.id, x.paypalTxn, false, e.message).catch(() => {}); } }
@@ -7712,17 +7729,50 @@ function paypalPickSheet(x, d, onPick){
       L.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { close(); onPick(list.find(p => p.id === b.dataset.pp)); });
     } catch (e) { L.querySelector('#pps-e').textContent = e.message; } });
 }
+/* Dec 6 '26 (Sam: "no more guess work on shipping out devices"). The ship-to address is locked to the sale's own PayPal payment:
+   the Mac mini Swappa task reads the PayPal ID ("Payment Ref") and the Swappa address off the sale page, the ship function looks
+   that exact payment up in PayPal, and the database compares the two. Labels can only be made once it's ok (or a manager cleared a mismatch). */
+const shipAddrReady = x => ['ok', 'cleared'].includes(x?.addrState) && !!x?.paypalTo?.street1;
+const fmtAddr = a => a ? [a.name, [a.street1, a.street2].filter(Boolean).join(', '), [a.city, a.state].filter(Boolean).join(', ') + ' ' + (a.zip || '')].filter(v => String(v).trim()).map(esc).join('<br>') : '<span class="muted">none</span>';
+function shipAddrBadge(x){
+  if (x.addrState === 'ok') return '<div class="small" style="color:var(--ok)">✓ PayPal address locked</div>';
+  if (x.addrState === 'cleared') return `<div class="small" style="color:var(--ok)" title="${esc(x.addrNote || '')}">✓ Address cleared by a manager</div>`;
+  if (x.addrState === 'mismatch') return '<div class="small" style="color:var(--bad)"><b>Swappa ≠ PayPal address</b> · a manager must check</div>';
+  if (x.addrState === 'paypal') return '<div class="small" style="color:var(--warn,#b45309)">Waiting for PayPal to post the payment (up to 3 hrs)</div>';
+  if (!x.swappaSale) return '<div class="small" style="color:var(--bad)">No Swappa sale # · add it</div>';
+  return '<div class="small" style="color:var(--warn,#b45309)">Reading the Swappa sale at the next sync (every 2 hrs, 10–8)</div>'; }
+/* the sheet behind "Check address" / "Check PayPal now" / "Add Swappa sale #" */
+function shipAddrSheet(x, d, after){
+  const both = `<div class="grid g2"><div class="stack" style="gap:4px"><span class="label">PayPal payment ${esc(x.saleTxn || '')} · ship here</span><div class="small">${fmtAddr(x.paypalTo)}</div></div>
+    <div class="stack" style="gap:4px"><span class="label">Swappa sale ${esc(x.swappaSale || '')}</span><div class="small">${fmtAddr(x.swappaTo)}</div></div></div>`;
+  const body = x.addrState === 'mismatch' ? `<div class="banner bad small"><b>The address on Swappa and the address on the PayPal payment are different.</b> PayPal's address is the one Seller Protection covers, so the label always goes there. Before shipping, a manager checks it: message the buyer on the Swappa sale page and make sure the PayPal address is where they want it. If they want it somewhere else, they have to fix it with PayPal / Swappa first: don't ship to a different address.</div>${both}
+      ${can(2) ? `<div class="field"><label class="label" for="sa-n">What did you check?</label><input id="sa-n" placeholder="Buyer confirmed the PayPal address in a Swappa message"></div><button class="primary" id="sa-clear">Clear · ship to the PayPal address</button>` : '<div class="banner warn small">Ask a manager to open this and clear it.</div>'}`
+    : x.addrState === 'paypal' ? `<p class="small" style="margin:0">The Swappa sale says it was paid with PayPal payment <b class="mono">${esc(x.saleTxn)}</b>, but PayPal hasn't shown that payment yet (it can take up to 3 hours). The address will come from that payment only.</p>${both}<button class="primary" id="sa-pp">Check PayPal now</button>`
+    : !x.swappaSale ? `<p class="small" style="margin:0">This sale was marked sold by hand, so the POS doesn't know its Swappa sale #. Open Swappa › My Selling › Sales, find this phone, and type the sale # (it starts with SA, like SAMW71391). The Mac mini then reads the PayPal ID and address from that sale page at the next sync.</p>
+        <div class="field"><label class="label" for="sa-s">Swappa sale #</label><input id="sa-s" placeholder="SAMW71391" autocapitalize="characters" autocomplete="off"></div><button class="primary" id="sa-save">Save sale #</button>`
+    : `<p class="small" style="margin:0">Waiting for the Mac mini to read Swappa sale <b>${esc(x.swappaSale)}</b> (every 2 hours, 10 AM–8 PM). It takes the PayPal payment ID and address from that page; then this unlocks by itself. No address is ever picked by hand or guessed.</p>`;
+  sheet(`<div class="row" style="justify-content:space-between"><h3>Address · ${esc(x.label)}</h3><button data-close>Close</button></div>${body}<div class="err" id="sa-e" role="alert"></div>`,
+    (L, close) => { const e = m => { L.querySelector('#sa-e').textContent = m || ''; };
+      L.querySelector('#sa-clear') && (L.querySelector('#sa-clear').onclick = async ev => { const n = L.querySelector('#sa-n').value.trim(); if (!n) return e('Say what you checked.');
+        ev.target.disabled = true; try { await Store.shipAddrClear(S.user, x.store, x.id, n); close(); toast('Cleared: the label will go to the PayPal address'); after && after(); } catch (x2) { e(x2.message); ev.target.disabled = false; } });
+      L.querySelector('#sa-pp') && (L.querySelector('#sa-pp').onclick = async ev => { ev.target.disabled = true; e();
+        try { const r = await Store.ship({action: 'paypal_txn', txn: x.saleTxn, at: d?.soldAt || x.at}); if (!r.payment) { e(r.note || "PayPal doesn't show it yet."); ev.target.disabled = false; return; }
+          if (!r.payment.to) { e('PayPal has no shipping address on this payment. Message the buyer on Swappa.'); ev.target.disabled = false; return; }
+          const y = await Store.shipPaypalAddr(S.user, x.store, x.id, r.payment); close(); toast(y?.addrState === 'mismatch' ? 'PayPal and Swappa addresses differ: a manager must check' : 'PayPal address locked in'); after && after(); }
+        catch (x2) { e(x2.message); ev.target.disabled = false; } });
+      L.querySelector('#sa-save') && (L.querySelector('#sa-save').onclick = async ev => { ev.target.disabled = true; try { await Store.shipSale(S.user, x.store, x.id, L.querySelector('#sa-s').value.trim()); close(); toast('Saved. The Mac mini reads it at the next sync.'); after && after(); } catch (x2) { e(x2.message); ev.target.disabled = false; } }); });
+}
 function shipLabelSheet(x, d, after){
-  const st = {to: {name: x.buyer || '', street1: '', street2: '', city: '', state: '', zip: '', ...(x.shipTo || {})}, pay: x.paypalTxn ? {id: x.paypalTxn} : null, box: shipBoxFor(d), rates: null, rate: null, test: !SHIP_LIVE, notify: true, busy: false,
+  if (!shipAddrReady(x)) return shipAddrSheet(x, d, after);
+  const st = {to: {name: x.paypalTo?.name || x.paypalPayer || x.buyer || '', street1: '', street2: '', city: '', state: '', zip: '', ...(x.paypalTo || {})}, pay: {id: x.saleTxn}, box: shipBoxFor(d), rates: null, rate: null, test: !SHIP_LIVE, notify: true, busy: false,
     ins: (+d?.soldPrice || 0) > 675 ? Math.ceil(+d.soldPrice) : 0, sig: (+d?.soldPrice || 0) >= 750 ? 'STANDARD' : ''};   /* signature (Nov 27, Josh): on by default at $750+ */   /* insurance (Nov 24): default = sale price over $675, else none; any amount can be typed */
   const f = (k, l, ph, w) => `<div class="field" ${w ? `style="grid-column:${w}"` : ''}><label class="label" for="sh-${k}">${l}</label><input id="sh-${k}" data-to="${k}" value="${esc(st.to[k] || '')}" placeholder="${ph || ''}" autocomplete="off"></div>`;
   sheet(`<style>[data-box][aria-pressed=true],[data-ins][aria-pressed=true],[data-sig][aria-pressed=true],[data-rate][aria-pressed=true],[data-pp][aria-pressed=true]{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}</style>
     <div class="row" style="justify-content:space-between"><h3>Ship ${esc(x.label)}</h3><button data-close>Close</button></div>
-    <div class="stack" style="gap:6px"><div class="row" style="justify-content:space-between"><span class="label">1 · Buyer's PayPal payment</span><button class="small" id="sh-pprl">Refresh</button></div>
-      <div id="sh-pp" class="stack" style="gap:6px"><span class="muted small">Loading PayPal payments…</span></div></div>
-    <div class="stack" style="gap:6px"><span class="label">2 · Ship to</span>
-      <div class="grid g2">${f('name', 'Name', '', '1/-1')}${f('street1', 'Street', '', '1/-1')}${f('street2', 'Apt / suite', 'optional')}${f('city', 'City')}${f('state', 'State', 'TX')}${f('zip', 'ZIP')}</div></div>
-    <div class="stack" style="gap:6px"><span class="label">3 · Box</span>
+    <div class="stack" style="gap:6px"><span class="label">1 · Ship to (locked: the address on PayPal payment <span class="mono">${esc(x.saleTxn || '')}</span>)</span>
+      <div class="banner ok small" style="margin:0">${fmtAddr(st.to)}</div>
+      <div class="small muted">${x.addrState === 'cleared' ? esc(x.addrNote || 'Cleared by a manager') + '. ' : 'Matches the address on the Swappa sale. '}This can't be changed here: the label only goes to the address on the sale's own PayPal payment.</div></div>
+    <div class="stack" style="gap:6px"><span class="label">2 · Box</span>
       <div class="row" style="gap:6px;flex-wrap:wrap">${[['small', 'Small Flat Rate', 'phones'], ['medium', 'Medium Flat Rate', 'tablets, some Macs'], ['custom', 'Custom box', 'measure it']].map(([k, l, h]) => `<button data-box="${k}" aria-pressed="${st.box === k}">${l}<span class="small muted" style="display:block">${h}</span></button>`).join('')}</div>
       <div class="grid g3" id="sh-dims" hidden>${['length', 'width', 'height'].map(k => `<div class="field"><label class="label" for="sh-${k}">${k[0].toUpperCase() + k.slice(1)} (in)</label><input id="sh-${k}" inputmode="decimal"></div>`).join('')}<div class="field"><label class="label" for="sh-weight">Weight (lb)</label><input id="sh-weight" inputmode="decimal"></div></div></div>
     <div class="stack" style="gap:6px"><span class="label">Insurance</span>
@@ -7749,7 +7799,6 @@ function shipLabelSheet(x, d, after){
       if (st.pay && !st.pay.amount) st.pay = list.find(y => (y.ids || [y.id]).includes(st.pay.id)) || st.pay;
       L.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { const p = list.find(y => y.id === b.dataset.pp); st.pay = p; if (p.to) st.to = {...st.to, ...p.to, name: p.to.name || p.payer || st.to.name}; fill(); reset(); drawPP(list); }); };
     const loadPP = force => paypalRecent(force).then(drawPP).catch(e => { $l('#sh-pp').innerHTML = `<span class="small" style="color:var(--bad)">PayPal: ${esc(e.message)}</span> <span class="small muted">Type the address below.</span>`; });
-    loadPP(false); $l('#sh-pprl').onclick = () => loadPP(true);
     const box = () => { L.querySelectorAll('[data-box]').forEach(b => b.setAttribute('aria-pressed', b.dataset.box === st.box)); $l('#sh-dims').hidden = st.box !== 'custom'; reset(); };
     L.querySelectorAll('[data-box]').forEach(b => b.onclick = () => { st.box = b.dataset.box; box(); }); box();
     const ins = () => { L.querySelectorAll('[data-ins]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ins === st.ins));
@@ -7765,18 +7814,18 @@ function shipLabelSheet(x, d, after){
     $l('#sh-test') && ($l('#sh-test').onchange = e => { st.test = e.target.checked; reset(); });
     $l('#sh-notify').onchange = e => { st.notify = e.target.checked; };
     const addrBox = () => { const a = st.addr, m = [...(a?.messages || []), ...(st.warn || [])].map(esc).join('<br>'), t = st.to;
-      const sg = a?.suggested ? `<div class="small" style="margin-top:6px">USPS has it as: <b>${esc([a.suggested.street1, a.suggested.street2].filter(Boolean).join(', '))}, ${esc(a.suggested.city)}, ${esc(a.suggested.state)} ${esc(a.suggested.zip)}</b> <button data-addr-use style="min-height:30px;padding:2px 10px;margin-left:6px">Use this</button></div>` : '';
-      if (a?.valid === false) return `<div class="banner bad stack" style="gap:6px"><div><b>USPS can't confirm this address.</b> Don't buy the label yet: check it against the PayPal payment (the address there is the one Seller Protection needs) or message the buyer.</div>${m ? `<div class="small">${m}</div>` : ''}${sg}
+      const sg = a?.suggested ? `<div class="small" style="margin-top:6px">USPS has it as: <b>${esc([a.suggested.street1, a.suggested.street2].filter(Boolean).join(', '))}, ${esc(a.suggested.city)}, ${esc(a.suggested.state)} ${esc(a.suggested.zip)}</b></div>` : '';
+      if (a?.valid === false) return `<div class="banner bad stack" style="gap:6px"><div><b>USPS can't confirm this address.</b> It's exactly what's on the PayPal payment. Don't buy the label yet: message the buyer on the Swappa sale page and have them fix it with PayPal.</div>${m ? `<div class="small">${m}</div>` : ''}${sg}
         <label class="row small" style="gap:8px;cursor:pointer"><input type="checkbox" id="sh-addrok" ${st.addrOk ? 'checked' : ''}> I checked it against PayPal / with the buyer and it's right</label></div>`;
-      if (a?.valid === true) return `<div class="banner ${sg ? 'warn' : 'ok'} small">✓ USPS confirmed the address${sg ? ', with small changes below. They don\'t change where it goes, but USPS prefers its spelling.' : '.'}${sg}${m ? `<div>${m}</div>` : ''}</div>`;
+      if (a?.valid === true) return `<div class="banner ${sg ? 'warn' : 'ok'} small">✓ USPS confirmed the address${sg ? '. USPS spells it a little differently (below); the label still uses the PayPal spelling.' : '.'}${sg}${m ? `<div>${m}</div>` : ''}</div>`;
       return m ? `<div class="banner warn small">${m}</div>` : ''; };
-    const drawRates = () => { $l('#sh-rates').innerHTML = addrBox() + `<div class="stack" style="gap:6px"><span class="label">4 · Postage${st.ins || st.sig ? ` (incl. ${[st.ins ? money(st.ins) + ' insurance' : '', st.sig ? (st.sig === 'ADULT' ? 'adult signature' : 'signature') : ''].filter(Boolean).join(' + ')})` : ''}${st.test ? ' <span class="pill warn">TEST</span>' : ''}</span>${st.rates.map(r => `<button data-rate="${r.id}" aria-pressed="${st.rate === r.id}" style="text-align:left"><div class="row" style="justify-content:space-between"><span>${esc(r.service)}</span><b class="num">${cents(r.amount)}</b></div>${r.days ? `<div class="small muted">about ${r.days} day${r.days > 1 ? 's' : ''}</div>` : ''}</button>`).join('')}</div>`;
+    const drawRates = () => { $l('#sh-rates').innerHTML = addrBox() + `<div class="stack" style="gap:6px"><span class="label">3 · Postage${st.ins || st.sig ? ` (incl. ${[st.ins ? money(st.ins) + ' insurance' : '', st.sig ? (st.sig === 'ADULT' ? 'adult signature' : 'signature') : ''].filter(Boolean).join(' + ')})` : ''}${st.test ? ' <span class="pill warn">TEST</span>' : ''}</span>${st.rates.map(r => `<button data-rate="${r.id}" aria-pressed="${st.rate === r.id}" style="text-align:left"><div class="row" style="justify-content:space-between"><span>${esc(r.service)}</span><b class="num">${cents(r.amount)}</b></div>${r.days ? `<div class="small muted">about ${r.days} day${r.days > 1 ? 's' : ''}</div>` : ''}</button>`).join('')}</div>`;
       L.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { st.rate = b.dataset.rate; drawRates(); });
       $l('#sh-addrok') && ($l('#sh-addrok').onchange = e => { st.addrOk = e.target.checked; });
       L.querySelector('[data-addr-use]') && (L.querySelector('[data-addr-use]').onclick = () => { const g = st.addr.suggested; st.to = {...st.to, street1: g.street1, street2: g.street2, city: g.city, state: g.state, zip: g.zip.slice(0, 10)}; fill(); reset(); toast('Address updated. Tap Get price again.'); });
       const r = st.rates.find(y => y.id === st.rate); $l('#sh-go').textContent = r ? `${st.test ? 'Make test label' : 'Buy label'} · ${cents(r.amount)} · print` : 'Pick the postage'; };
     $l('#sh-go').onclick = async () => { if (st.busy) return; err();
-      const t = st.to; if (!t.name || !t.street1 || !t.city || !t.state || !t.zip) return err('Pick the PayPal payment, or type the full ship-to address.');
+      const t = st.to; if (!t.name || !t.street1 || !t.city || !t.state || !t.zip) return err("The PayPal payment's address is incomplete. Message the buyer on Swappa; don't type one in.");
       if (!/^\d{5}(-\d{4})?$/.test(t.zip)) return err('ZIP should be 5 numbers.');
       const btn = $l('#sh-go'); st.busy = true; btn.disabled = true;
       try {
@@ -7787,7 +7836,7 @@ function shipLabelSheet(x, d, after){
         const rate = st.rates.find(y => y.id === st.rate); if (!rate) return err('Pick the postage.');
         if (st.addr?.valid === false && !st.addrOk && !st.test) return err("USPS can't confirm this address. Check it against PayPal or with the buyer, then tick the box.");
         btn.textContent = st.test ? 'Making the test label…' : 'Buying the label…';
-        const pid = ppIds(st.pay); const r = await Store.ship({action: 'buy', test: st.test, rate: rate.id, paypalTxn: pid[0] || '', paypalAlt: pid.slice(1), notify: st.notify});
+        const pid = [x.saleTxn].filter(Boolean); const r = await Store.ship({action: 'buy', test: st.test, rate: rate.id, paypalTxn: pid[0] || '', paypalAlt: [], notify: st.notify});
         const pp = r.paypal;
         await Store.shipLabel(S.user, S.store, x.id, {tracking: r.tracking, shipTo: t, service: rate.service + (st.sig ? (st.sig === 'ADULT' ? ' + adult signature' : ' + signature') : ''), insurance: st.ins || 0, signature: st.sig || null, cost: st.test ? 0 : rate.amount, labelUrl: r.labelUrl, shippoTx: r.shippoTx,
           paypalTxn: (pp?.ok && pp.txn) || pid[0] || '', paypalOk: !!pp?.ok, paypalError: pp && !pp.ok ? pp.error : (st.pay && st.test ? 'test label: not sent to PayPal' : '')});
