@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796670199";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796675505";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -6631,7 +6631,7 @@ async function viewReports(el){
   const tbl = (cols, rows, foot) => `<div class="tbl"><table><thead><tr>${cols.map(c => `<th${/^\$|#|%|Qty|Hours|Count/.test(c) ? ' class="r"' : ''}>${c.replace(/^\$/, '')}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${cols.length}" class="muted">Nothing in this range.</td></tr>`}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table></div>`;
   const td = (v, num) => `<td${num ? ' class="r num"' : ''}>${v}</td>`;
   let body = '', csv = [];
-  const sold = devs.filter(d => d.status === 'sold' && d.soldAt && new Date(d.soldAt) >= t0 && new Date(d.soldAt) < t1 && inStore(d));
+  const sold = devs.filter(d => d.status === 'sold' && d.soldAt && new Date(d.soldAt) >= t0 && new Date(d.soldAt) < t1 && d.soldPrice != null && inStore(d));
   const hrs = p => ((p.t_out ? new Date(p.t_out) : new Date()) - new Date(p.t_in)) / 3600000;
 
   if (R.tab === 'overview') {
@@ -6788,7 +6788,7 @@ async function viewBbLog(el){
     String(b.bbId || (b.store + b.receiptNo)).toLowerCase().includes(q) || (d && (String(d.stockNo) === qd || (qd.length >= 4 && String(d.imei || '').includes(qd)) || (d.model || '').toLowerCase().includes(q))) ||
     [s.firstName, s.lastName].join(' ').toLowerCase().includes(q) || (qd.length >= 4 && String(s.phone || b.phone || '').includes(qd))));
   const paid = rows.reduce((a, r) => a + (+r.b.paid || 0), 0);
-  const sold = rows.filter(r => r.d?.status === 'sold'), profit = sold.reduce((a, r) => a + ((+r.d.soldPrice || 0) - (+r.d.cost || 0) - (+r.d.partsCost || 0)), 0);
+  const sold = rows.filter(r => r.d?.status === 'sold' && r.d.soldPrice != null), profit = sold.reduce((a, r) => a + ((+r.d.soldPrice || 0) - (+r.d.cost || 0) - (+r.d.partsCost || 0)), 0);
   const stPill = d => !d ? '<span class="pill bad">Device missing</span>' : d.status === 'sold' ? `<span class="pill ok">Sold${d.soldPrice ? ' ' + cents(d.soldPrice) : ''}</span>${d.soldAt ? `<div class="small muted">${fmtDate(d.soldAt)}</div>` : ''}`
     : `<span class="pill ${d.status === 'repair' ? 'warn' : ['wholesale', 'atlas'].includes(d.status) ? '' : 'ok'}">${esc(STATUS_LABEL[d.status] || d.status)}</span>`;
   el.innerHTML = `<div class="stack">
@@ -8710,7 +8710,7 @@ function dashNums(invs, sold, dv, pr, tk){
   const lines = rpLines(invs, dv, pr, tk), onInv = new Set(lines.filter(l => l.deviceId).map(l => l.deviceId));
   const sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
   const known = lines.filter(l => l.cost !== null && (!l.i.rsId || l.rs));
-  const other = sold.filter(d => !onInv.has(d.id));
+  const other = sold.filter(d => !onInv.has(d.id) && d.soldPrice != null);   /* no sale price yet (e.g. staff payroll sale) = not counted until it's entered */
   const otherRev = sum(other, d => d.soldPrice), otherProfit = sum(other, d => (d.channel === 'Swappa' ? swappaNet(d) : (+d.soldPrice || 0)) - (+d.cost || 0) - (+d.partsCost || 0));
   const isAcc = l => /accessory|glass/i.test(l.cat || '');
   return {
