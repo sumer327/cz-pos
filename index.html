@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796675770";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796676159";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1399,6 +1399,32 @@ const LiveStore = {
     if (c.dirty && !bgAfterWrite) return run(false);
     if (c.dirty || Date.now() - c.at > fresh) run(true).catch(() => {});
     return c.data; },
+  /* ---- Dec 7 '26 (Supabase egress): delta lists. The first load is full; after that only rows whose syncAt changed (2-min overlap)
+     plus deletions from sync_gone come down. A full reload still happens every 30 min as a safety net. ---- */
+  async swd(key, {view, tbl, eq, order, asc = false, limit, gone, sc = 'syncAt'}, {fresh = 15000} = {}){
+    const c = this._sw[key] || (this._sw[key] = {});
+    const base = () => { let q = this.sb.from(view).select('*'); for (const [k, v] of Object.entries(eq || {})) q = q.eq(k, v); return q; };
+    const cmp = (a, b) => { const x = a[order], y = b[order]; const r = x < y ? -1 : x > y ? 1 : 0; return asc ? r : -r; };
+    const mark = rows => rows.forEach(r => { const t = r[sc] ? new Date(r[sc]).getTime() : 0; if (t > (c.mark || 0)) c.mark = t; });
+    const run = bg => c.p || (c.p = (async () => { try {
+      if (!c.map || Date.now() - (c.fullAt || 0) > 1800000) {
+        let q = base().order(order, {ascending: asc}); if (limit) q = q.limit(limit);
+        const {data, error} = await q; if (error) throw error;
+        c.map = new Map(data.map(r => [r.id, r])); c.mark = 0; mark(data); c.fullAt = Date.now();
+      } else {
+        const since = new Date((c.mark || 0) - 120000).toISOString();
+        const [ch, gn] = await Promise.all([base().gte(sc, since).order(sc).limit(1000), this.sb.from('sync_gone').select('id').eq('tbl', tbl).gte('at', since).limit(1000)]);
+        if (ch.error) throw ch.error;
+        (ch.data || []).forEach(r => c.map.set(r.id, r)); mark(ch.data || []);
+        (gn.data || []).forEach(g => { c.map.delete(g.id); if (gone) gone(g.id); });
+        if ((ch.data || []).length >= 1000) c.fullAt = 0;   /* a lot changed at once: do a full reload next time */
+      }
+      let d = [...c.map.values()].sort(cmp); if (limit && d.length > limit) d = d.slice(0, limit);
+      const sig = swrSig(d), changed = c.sig !== undefined && sig !== c.sig;
+      c.data = d; c.sig = sig; c.at = Date.now(); c.dirty = false; if (bg && changed) bgRefresh(); return d; } finally { c.p = null; } })());
+    if (c.data === undefined || c.dirty) return run(false);
+    if (Date.now() - c.at > fresh) run(true).catch(() => {});
+    return c.data; },
   pinFor(emp){ return this.pinCache.get(emp.id); },
   async verifyPin(pin){ const e = await this.rpc('pos_verify_pin', {p_pin: pin}, true); if (e) this.pinCache.set(e.id, pin); return e; },
   async setProfile(emp, pin, last, dob){ await this.rpc('pos_set_profile', {p_pin: pin, p_last: last, p_dob: dob}); return true; },
@@ -1415,7 +1441,7 @@ const LiveStore = {
   async imeiCheck(b){ const {data, error} = await this.sb.functions.invoke('imei-check', {body: {...b, pin: this.pinFor(S.user)}}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
   async imeiOverride(emp, store, checkId, reason){ return this.rpc('pos_imei_override', {p_pin: this.pinFor(emp), p_store: store, p_check: checkId, p_reason: reason}); },
   async buybacks(from, to){ const {data, error} = await this.sb.from('buybacks_v').select('*').gte('at', from.toISOString()).lt('at', to.toISOString()); if (error) throw error; return data; },
-  async devices(){ return this.swr('devices', async () => { const {data, error} = await this.sb.from('devices_v').select('*').order('createdAt', {ascending: false}).limit(2000); if (error) throw error; return data; }); },
+  async devices(){ return this.swd('devices', {view: 'devices_v', tbl: 'devices', order: 'createdAt', limit: 2000}); },
   async buyback(id){ const {data} = await this.sb.from('buybacks_v').select('*').eq('id', id).maybeSingle(); if (data && !data.payoutTo) data.payoutTo = data.seller?.payoutTo || ''; return data; },
   async overrideRequest(emp, store, what, why){ const r = await this.rpc('pos_override_request', {p_pin: this.pinFor(emp), p_store: store, p_what: what, p_reason: why}); if (!r?.id) throw new Error('Couldn\'t ask for a code. Lock the screen and log in again.');
     /* Dec 1 '26: if Slack can't be reached the request still exists, so still switch the pad to the 6-digit code (Sam can get it another way) */
@@ -1447,7 +1473,7 @@ const LiveStore = {
   async cancelPartOrder(emp, store, id){ return this.rpc('pos_part_order_cancel', {p_pin: this.pinFor(emp), p_store: store, p_id: id}); },
   async updatePartOrder(emp, store, id, status, ref){ return this.rpc('pos_part_order_status', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_status: status, p_ref: ref || null}); },
   async updateDevice(emp, store, id, patch){ return this.rpc('pos_update_device', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_patch: patch}); },
-  async parts(){ return this.swr('parts', async () => { const {data, error} = await this.sb.from('parts').select('*').order('name'); if (error) throw error; return data; }); },
+  async parts(){ return this.swd('parts', {view: 'parts', tbl: 'parts', order: 'name', asc: true, sc: 'sync_at'}); },
   async adjustPart(emp, store, id, delta, reason){ return this.rpc('pos_adjust_part', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_delta: delta, p_reason: reason}); },
   async savePart(actor, p){ return this.rpc('pos_save_part', {p_actor_pin: this.pinFor(actor), p_part: p}); },
   async audit(limit = 40){ const {data} = await this.sb.from('audit').select('*').order('at', {ascending: false}).limit(limit); return data || []; },
@@ -1547,7 +1573,7 @@ const LiveStore = {
     const cs = (await Promise.all(chunk(cids).map(ids => this.sb.from('customers').select('id,name,phone').in('id', ids)))).flatMap(r => r.data || []);
     const ts = (await Promise.all(chunk(tids).map(ids => this.sb.from('tickets_v').select('id,number,device,subject,status').in('id', ids)))).flatMap(r => r.data || []);
     return {cust: Object.fromEntries(cs.map(c => [c.id, c])), tix: Object.fromEntries(ts.map(t => [t.id, t]))}; },
-  async allInvoices(store){ let q = this.sb.from('invoices_v').select('*').order('at', {ascending: false}).limit(1000); if (store) q = q.eq('store', store); const {data, error} = await q; if (error) throw error; this.keep(this.cI, data);
+  async allInvoices(store){ const data = await this.swd('inv:' + (store || 'all'), {view: 'invoices_v', tbl: 'invoices', eq: store ? {store} : null, order: 'at', limit: 1000, gone: id => this.cI.delete(id)}); this.keep(this.cI, data);
     return [...this.cI.values()].filter(i => !store || i.store === store).sort((a, b) => new Date(b.at) - new Date(a.at)); },
   async ghlEvents(){ const {data, error} = await this.sb.from('ghl_events_v').select('*').gte('at', new Date(Date.now() - 3*86400000).toISOString()).order('at', {ascending: false}).limit(300); if (error) throw error; return data; },
   async glassWarranties(phone){ const {data, error} = await this.sb.from('glass_warranties_v').select('*').eq('phone', phone).order('soldAt', {ascending: false}); if (error) throw error; return data; },
