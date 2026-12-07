@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796583217";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796655740";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4246,21 +4246,31 @@ function sheetRetail(d){
   if (!swappa && fam === 'phone') { const u = (SR.by.get(rows[0][1]) || []).find(r => r[2] === 'U' && r[3] === rows[0][3] && r[8]); if (u) { swappa = u[8]; swBase = 'Unlocked'; } }
   return {price, row: rows[0], swappa, swBase};
 }
-/* Swappa math, same as the MASTER BUYBACK SHEET: we net list x 0.884375 (Swappa + PayPal fees), minus shipping ($18, or $33 when the list is over $675) */
-const SW_NET = 0.884375;
-const swShip = list => list > 675 ? 33 : 18;
-const swProfit = (list, cost) => Math.round((list * SW_NET - swShip(list) - (+cost || 0)) * 100) / 100;
+/* Swappa math (Dec 7 '26, checked against 8 real sales' PayPal fees). "list" = OUR asking price on Swappa (what we type when listing).
+   Buyers pay ask + Swappa's 3% buyer fee + sales tax (≈ ask × 1.11). Swappa keeps its 3% seller fee from the ask.
+   PayPal charges 3.49% + $0.49 on everything the buyer paid. So we keep ≈ ask × 0.931 − $0.49, minus the label.
+   (The old 0.884375 factor was for the price buyers SEE, which already includes the buyer fee: on our ask it counted that 3% twice.)
+   Labels (real Shippo costs): phone box $11.74 (over $675, insured: ~$26), iPad/Mac box $21.50 (over $675: ~$38). */
+const SWF = {seller: 0.03, buyer: 1.03, tax: 1.078, ppRate: 0.0349, ppFixed: 0.49, ins: 675, ship: {small: [11.74, 26], medium: [21.5, 38]}};
+const swBox = d => d && ['ipad', 'mac'].includes(devKind(d)) ? 'medium' : 'small';
+const swFees = list => { const l = +list || 0; return {swappa: Math.round(l * SWF.seller * 100) / 100, paypal: l > 0 ? Math.round((SWF.ppRate * l * SWF.buyer * SWF.tax + SWF.ppFixed) * 100) / 100 : 0}; };
+const SW_NET = 1 - SWF.seller - SWF.ppRate * SWF.buyer * SWF.tax;   /* ≈ 0.931 of the ask, before the $0.49 and the label */
+const swShip = (list, d, box) => SWF.ship[box || swBox(d)][list > SWF.ins ? 1 : 0];
+const swKeep = (list, d, box) => { const f = swFees(list); return Math.round(((+list || 0) - f.swappa - f.paypal - swShip(list, d, box)) * 100) / 100; };
+const swProfit = (list, cost, d) => Math.round((swKeep(list, d) - (+cost || 0)) * 100) / 100;
 const swTarget = list => list < 250 ? 70 : 100;   /* Sam's profit target: $100, or $70 when the sale is under $250 */
 /* Dec 1 '26 (Sam): two sealed iPhone 17 Pros were listed at the USED Swappa comp and sold at break-even within minutes.
    1) The price sheet's Swappa column is for used phones: a new / sealed device gets no suggested price (the rep prices it off Swappa's New listings).
    2) Every device shows its floor: the lowest list price that still makes $65 (Sam's margin bar). Listing under it takes a manager PIN. */
 const SW_FLOOR = 65;
-const swMinList = (cost, profit) => { const c = +cost || 0; let l = (c + 18 + profit) / SW_NET; if (l > 675) l = (c + 33 + profit) / SW_NET; return Math.ceil(l); };
+const swMinList = (cost, profit, d) => { const c = +cost || 0, b = swBox(d); let l = (c + SWF.ship[b][0] + SWF.ppFixed + profit) / SW_NET; if (l > SWF.ins) l = (c + SWF.ship[b][1] + SWF.ppFixed + profit) / SW_NET; return Math.ceil(l); };
 const swIsNew = d => /^(new|sealed|open box|open-box)/i.test(String(d.cond || '').trim()) || /\b(sealed|brand new)\b/i.test(String(d.model || ''));
-function swSuggest(d){ const cost = (+d.cost || 0) + (+d.partsCost || 0), floor = swMinList(cost, SW_FLOOR), goal = swMinList(cost, 100);
+function swSuggest(d){ const cost = (+d.cost || 0) + (+d.partsCost || 0), floor = swMinList(cost, SW_FLOOR, d), goal = swMinList(cost, 100, d);
   if (swIsNew(d)) return {isNew: true, cost, floor, goal};
-  const sh = sheetRetail(d); if (!sh) return {noSheet: true, cost, floor, goal}; if (!sh.swappa) return {none: true, cost, floor, goal}; const list = sh.swappa;
-  return {list, cost, floor, goal, fees: Math.round(list * (1 - SW_NET) * 100) / 100, ship: swShip(list), profit: swProfit(list, cost), target: swTarget(list), base: sh.swBase, row: sh.row}; }
+  const sh = sheetRetail(d); if (!sh) return {noSheet: true, cost, floor, goal}; if (!sh.swappa) return {none: true, cost, floor, goal};
+  /* the sheet's Swappa price is what buyers see (it includes their 3% fee); our asking price is that ÷ 1.03 */
+  const list = Math.round(sh.swappa / SWF.buyer), f = swFees(list);
+  return {list, cost, floor, goal, fees: Math.round((f.swappa + f.paypal) * 100) / 100, ship: swShip(list, d), profit: swProfit(list, cost, d), target: swTarget(list), base: sh.swBase, row: sh.row, d}; }
 /* the store price for a device, or null when it isn't on a sheet (or is carrier locked / financed: those go to Atlas, not the shelf).
    1) the MASTER BUYBACK SHEET 2.0 RETAIL columns (retail.json, Nov 22 2026: every phone, iPad, watch, Mac, console, Surface)
    2) the older built-in phone table  3) the price stamped on the device at buyback */
@@ -4867,9 +4877,9 @@ function swappaTodo(devs, ships){
   return {prices, tracks, flagged};
 }
 /* ---------- Swappa calculator (Dec 2 '26, Sam): list price -> what we actually net, and the profit on the cost ----------
-   Same rates as the "Swappa Log & Profit / Fee Calculator (2026)" Cost Calc tab: Swappa 3%, PayPal 5.5625% of the list price,
-   USPS Small Flat Rate $11 / Medium $18; over $675 the label adds insurance: $27 / $33. */
-const SWC = {swappa: 0.03, paypal: 0.055625, ins: 675, ship: {small: [11, 27], medium: [18, 33]}};
+   Dec 7 '26: the real fees (same SWF as the rest of the POS, checked against real PayPal payouts): Swappa 3% of the ask,
+   PayPal 3.49% + $0.49 of what the buyer pays (ask + 3% buyer fee + sales tax); real Shippo labels. */
+const SWC = {ins: SWF.ins, ship: SWF.ship};
 S.swc = S.swc || {list: '', cost: '', box: 'small', custom: ''};
 function viewSwappaCalc(el){
   const F = S.swc;
@@ -4877,11 +4887,11 @@ function viewSwappaCalc(el){
   const r2 = n => Math.round(n * 100) / 100;
   const shipFor = (list, box, custom) => box === 'custom' ? num(custom) : SWC.ship[box][list > SWC.ins ? 1 : 0];
   const calc = () => { const list = num(F.list), cost = num(F.cost), ship = shipFor(list, F.box, F.custom);
-    const sw = r2(list * SWC.swappa), pp = r2(list * SWC.paypal), net = r2(list - sw - pp - ship), profit = r2(net - cost);
+    const fz = swFees(list), sw = fz.swappa, pp = fz.paypal, net = r2(list - sw - pp - ship), profit = r2(net - cost);
     return {list, cost, ship, sw, pp, net, profit, hasCost: String(F.cost).trim() !== ''}; };
   /* the list price that makes a given profit, for the box picked */
-  const listFor = (cost, want) => { const k = 1 - SWC.swappa - SWC.paypal; let l = (cost + shipFor(0, F.box, F.custom) + want) / k;
-    if (F.box !== 'custom' && l > SWC.ins) l = (cost + SWC.ship[F.box][1] + want) / k; return Math.ceil(l); };
+  const listFor = (cost, want) => { const k = SW_NET; let l = (cost + shipFor(0, F.box, F.custom) + SWF.ppFixed + want) / k;
+    if (F.box !== 'custom' && l > SWC.ins) l = (cost + SWC.ship[F.box][1] + SWF.ppFixed + want) / k; return Math.ceil(l); };
   const boxCard = (k, title, sub) => `<button type="button" class="swc-box ${F.box === k ? 'on' : ''}" data-box="${k}" aria-pressed="${F.box === k}"><b>${title}</b><span>${sub}</span></button>`;
   el.innerHTML = `<style>
     .swc{max-width:980px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
@@ -4903,9 +4913,9 @@ function viewSwappaCalc(el){
   <div class="stack" style="gap:14px"><div style="max-width:980px;margin:0 auto;width:100%"><h2 style="margin:0">Swappa calculator</h2><div class="muted small">Type the list price. It takes off Swappa's fee, PayPal's fee and shipping, and shows what we actually keep.</div></div>
   <div class="swc">
     <div class="panel stack swc-in" style="gap:16px">
-      <div><label for="swc-l">Listing price on Swappa</label><div class="swc-money"><span>$</span><input id="swc-l" inputmode="decimal" placeholder="0" value="${esc(F.list)}" autocomplete="off"></div></div>
+      <div><label for="swc-l">Our asking price on Swappa <span style="text-transform:none;font-weight:400">· what we type when listing (buyers see 3% more)</span></label><div class="swc-money"><span>$</span><input id="swc-l" inputmode="decimal" placeholder="0" value="${esc(F.list)}" autocomplete="off"></div></div>
       <div><label for="swc-c">What we paid (cost + parts) <span style="text-transform:none;font-weight:400">· optional</span></label><div class="swc-money"><span>$</span><input id="swc-c" inputmode="decimal" placeholder="0" value="${esc(F.cost)}" autocomplete="off"></div></div>
-      <div><label>Shipping box</label><div class="swc-boxes">${boxCard('small', 'Small flat rate', 'Phones · $11')}${boxCard('medium', 'Medium flat rate', 'iPads, some Macs · $18')}${boxCard('custom', 'Custom', 'Type the label cost')}</div>
+      <div><label>Shipping box</label><div class="swc-boxes">${boxCard('small', 'Small flat rate', 'Phones · $11.74')}${boxCard('medium', 'Medium flat rate', 'iPads, some Macs · $21.50')}${boxCard('custom', 'Custom', 'Type the label cost')}</div>
         <div id="swc-cf" ${F.box === 'custom' ? '' : 'hidden'} style="margin-top:10px"><div class="swc-money"><span>$</span><input id="swc-x" inputmode="decimal" placeholder="Label cost" value="${esc(F.custom)}" style="font-size:20px;min-height:48px" autocomplete="off"></div></div>
         <div class="small muted" id="swc-ins" style="margin-top:8px"></div></div>
       <button id="swc-clear" class="small" style="align-self:flex-start">Clear</button>
@@ -4923,7 +4933,7 @@ function viewSwappaCalc(el){
       <div class="swc-rows">
         <div><span>Listing price</span><span>${cents(R.list)}</span></div>
         <div class="m"><span>Swappa fee (3%)</span><span>−${cents(R.sw)}</span></div>
-        <div class="m"><span>PayPal fee (5.56%)</span><span>−${cents(R.pp)}</span></div>
+        <div class="m"><span>PayPal fee (3.49% of what the buyer pays + 49¢)</span><span>−${cents(R.pp)}</span></div>
         <div class="m"><span>Shipping · ${F.box === 'custom' ? 'custom' : F.box === 'small' ? 'small flat rate' : 'medium flat rate'}${F.box !== 'custom' && R.list > SWC.ins ? ' + insurance' : ''}</span><span>−${cents(R.ship)}</span></div>
         <div class="t"><span>You keep</span><span>${cents(R.net)}</span></div>
         ${R.hasCost ? `<div class="m"><span>What we paid</span><span>−${cents(R.cost)}</span></div><div class="t"><span>Profit</span><span style="color:${col}">${cents(R.profit)}</span></div>` : ''}
@@ -7502,7 +7512,7 @@ async function viewSwappa(el){
   const inS = st => W.store === 'all' || st === (W.store === 'mine' ? S.store : W.store);
   const sw = d => d.swappa || {price: d.listPrice, listedAt: d.updatedAt, drops: [], url: ''};
   const info = d => { const x = sw(d); const days = daysOld(x.listedAt); const last = x.drops?.[0]; const since = last ? daysOld(last.at) : days; const cost = (+d.cost || 0) + (+d.partsCost || 0);
-    return {x, days, last, since, due: since >= 7, cost, margin: (x.price || 0) * 0.87 - cost}; };
+    return {x, days, last, since, due: since >= 7, cost, margin: swProfit(x.price || 0, cost, d)}; };
   const listedAll = all.filter(d => d.status === 'swappa'), readyAll = all.filter(d => d.status === 'tolist' && !d.transferId && !d.swappa?.skip && !isLockedCarrier(d.carrier)), skipAll = all.filter(d => d.status === 'tolist' && d.swappa?.skip);
   const shipsAll = ships.filter(x => x.status !== 'shipped');
   const listed = listedAll.filter(d => inS(d.store)).map(d => ({d, ...info(d)})).sort((a, b) => b.since - a.since);
@@ -7514,7 +7524,7 @@ async function viewSwappa(el){
   const card = st => { const L = listedAll.filter(d => d.store === st).map(info);
     return `<div class="panel stack" style="gap:8px"><h3>${STORES[st]}</h3><div class="grid" style="grid-template-columns:1fr 1fr">
       <div class="stat"><span class="label">Listed</span><span class="v">${L.length}</span><span class="small muted">${money(L.reduce((a, r) => a + (r.x.price || 0), 0))} asking</span></div>
-      <div class="stat"><span class="label">Est. margin</span><span class="v">${money(L.reduce((a, r) => a + r.margin, 0))}</span><span class="small muted">after ~13% fees</span></div>
+      <div class="stat"><span class="label">Est. margin</span><span class="v">${money(L.reduce((a, r) => a + r.margin, 0))}</span><span class="small muted">after fees + shipping</span></div>
       <div class="stat"><span class="label">Due for a drop</span><span class="v" style="color:${L.some(r => r.due) ? 'var(--warn)' : 'inherit'}">${L.filter(r => r.due).length}</span><span class="small muted">${L.filter(r => r.days >= 14).length} listed 14+ days</span></div>
       <div class="stat"><span class="label">Not listed yet</span><span class="v" style="color:${readyAll.some(d => d.store === st) ? 'var(--bad)' : 'inherit'}">${readyAll.filter(d => d.store === st).length}</span><span class="small muted">${shipsAll.filter(x => x.store === st).length} sold, to ship</span></div>
     </div></div>`; };
@@ -7530,7 +7540,7 @@ async function viewSwappa(el){
       <td class="small">${last ? `${fmtDate(last.at)} (${cents(last.from)} → ${cents(last.to)})` : '<span class="muted">never</span>'}${due ? ' <span class="pill warn">due</span>' : ''}</td>
       <td class="r" style="white-space:nowrap"><button data-swed="${d.id}" ${btn} title="Fix the listing link / code or price">Edit</button> <button data-drop="${d.id}" ${btn}>Lower price</button> <button class="primary" data-sold="${d.id}" ${btn}>Sold</button></td></tr>`).join('') || `<tr><td colspan="9" class="muted">${listed.length ? 'Nothing in this filter.' : 'Nothing listed.'}</td></tr>`}
     </tbody></table></div>
-    <p class="small muted" style="margin:0">Sorted by longest without a price drop. "Due" = 7 days with no drop. Margin in red is under $65. Margin is an estimate after about 13% Swappa and PayPal fees, before shipping.</p>`;
+    <p class="small muted" style="margin:0">Sorted by longest without a price drop. "Due" = 7 days with no drop. Margin in red is under $65. Margin = what we keep after the Swappa fee (3%), PayPal's fee and the shipping label, minus our cost.</p>`;
   const skipped = skipAll.filter(d => inS(d.store));
   if (W.tab === 'skip') body = `
     <p class="muted small" style="margin:0">Devices marked as not going on Swappa (store-only, not worth listing, going to wholesale). Undo puts it back on Ready to list.</p>
@@ -7584,10 +7594,11 @@ async function viewSwappa(el){
   el.querySelectorAll('[data-swf]').forEach(b => b.onclick = () => { W.f = b.dataset.swf; again(); });
   el.querySelectorAll('[data-swp]').forEach(b => b.onclick = () => { const d = ready.find(x => x.id === b.dataset.swp); const sg = swSuggest(d); if (!sg || sg.none || sg.isNew || sg.noSheet) return;
     const q = encodeURIComponent([sg.row[5], sg.row[7]].filter(Boolean).join(' '));
-    const calc = L => { const v = parseFloat(L.querySelector('#sp-l').value) || 0; const pr = swProfit(v, sg.cost); L.querySelector('#sp-out').innerHTML = `
+    const calc = L => { const v = parseFloat(L.querySelector('#sp-l').value) || 0; const pr = swProfit(v, sg.cost, d), fz = swFees(v); L.querySelector('#sp-out').innerHTML = `
       <div class="row" style="justify-content:space-between"><span>List on Swappa at</span><b class="num">${cents(v)}</b></div>
-      <div class="row" style="justify-content:space-between"><span class="muted">Swappa + PayPal fees (11.56%)</span><span class="num">−${cents(v * (1 - SW_NET))}</span></div>
-      <div class="row" style="justify-content:space-between"><span class="muted">Shipping${v > 675 ? ' (over $675, insured)' : ''}</span><span class="num">−${cents(swShip(v))}</span></div>
+      <div class="row" style="justify-content:space-between"><span class="muted">Swappa fee (3%)</span><span class="num">−${cents(fz.swappa)}</span></div>
+      <div class="row" style="justify-content:space-between"><span class="muted">PayPal fee (3.49% of what the buyer pays + 49¢)</span><span class="num">−${cents(fz.paypal)}</span></div>
+      <div class="row" style="justify-content:space-between"><span class="muted">Shipping${v > 675 ? ' (over $675, insured)' : ''}</span><span class="num">−${cents(swShip(v, d))}</span></div>
       <div class="row" style="justify-content:space-between"><span class="muted">Our cost${+d.partsCost ? ' (with parts)' : ''}</span><span class="num">−${cents(sg.cost)}</span></div><hr style="margin:4px 0">
       <div class="row" style="justify-content:space-between"><b>Profit</b><b class="num" style="color:${pr >= swTarget(v) ? 'var(--ok)' : pr >= 50 ? 'var(--warn)' : 'var(--bad)'}">${pr < 0 ? '−' + cents(-pr) : cents(pr)}</b></div>
       <div class="small muted">Target: ${money(swTarget(v))}${v < 250 ? ' (sale under $250)' : ''}. ${pr >= swTarget(v) ? 'Good to list.' : pr >= 50 ? 'Under target. OK on a phone we have held a while, otherwise ask a manager.' : 'Too thin. Ask a manager: sell in store or wholesale instead?'}</div>`; };
@@ -7614,12 +7625,12 @@ async function viewSwappa(el){
     sheet(`<div class="row" style="justify-content:space-between"><h3>Listed on Swappa · #${d.stockNo}</h3><button data-close>Close</button></div><p class="muted small" style="margin:0">${esc(d.model)} ${esc(d.storage)} · ${esc(d.carrier)} · cost ${money((+d.cost || 0) + (+d.partsCost || 0))}</p>
       <div class="field"><label class="label" for="ls-p">Swappa price</label><input id="ls-p" inputmode="decimal" value="${(() => { const g = swSuggest(d); return g && g.list && g.list >= g.floor ? g.list : ''; })()}"></div>${(() => { const g = swSuggest(d); return g ? `<div class="banner ${g.isNew ? 'warn' : ''} small">${g.isNew ? '<b>New / sealed:</b> the price sheet only has used prices. Look at Swappa\'s <b>New</b> listings for this exact model and price it there. ' : ''}Lowest price that makes $${SW_FLOOR}: <b class="num">${money(g.floor)}</b> · makes $100: <b class="num">${money(g.goal)}</b>. Under ${money(g.floor)} takes a manager PIN.</div><div class="small" id="ls-pr"></div>` : ''; })()}<div class="grid g2"><div class="field"><label class="label" for="ls-c">Swappa listing code</label><input id="ls-c" placeholder="LALV21983" autocapitalize="characters"></div><div class="field"><label class="label" for="ls-u">Listing link (optional)</label><input id="ls-u" placeholder="https://swappa.com/listing/…"></div></div><div class="err" id="ls-e" role="alert"></div><button class="primary" id="ls-go">Save listing</button>`,
       (L, close) => { const g = swSuggest(d), pin = L.querySelector('#ls-p'), pr = L.querySelector('#ls-pr');
-        const show = () => { const v = parseFloat(pin.value); if (!pr || !g) return; pr.innerHTML = v > 0 ? (p => `At ${money(v)} we make <b style="color:${p >= 100 ? 'var(--ok)' : p >= SW_FLOOR ? 'var(--warn)' : 'var(--bad)'}">${p < 0 ? '−' + money(-p) : money(p)}</b> after fees and shipping.`)(swProfit(v, g.cost)) : ''; };
+        const show = () => { const v = parseFloat(pin.value); if (!pr || !g) return; pr.innerHTML = v > 0 ? (p => `At ${money(v)} we make <b style="color:${p >= 100 ? 'var(--ok)' : p >= SW_FLOOR ? 'var(--warn)' : 'var(--bad)'}">${p < 0 ? '−' + money(-p) : money(p)}</b> after fees and shipping.`)(swProfit(v, g.cost, d)) : ''; };
         pin.oninput = show; show();
         /* Dec 1 '26 fix: the manager PIN pad replaces this popup, so read every field BEFORE asking for the PIN */
         L.querySelector('#ls-go').onclick = async () => { const v = parseFloat(pin.value), url = L.querySelector('#ls-u').value.trim(), code = L.querySelector('#ls-c').value.trim().toUpperCase();
           let pinned = false;
-          if (g && v > 0 && v < g.floor && RANK[S.user.role] < 2) { const m = await askPin(`Manager PIN to list #${d.stockNo} at ${money(v)} (under the ${money(g.floor)} floor: ${money(swProfit(v, g.cost))} profit)`, 2); if (!m) { toast('Not saved: a manager PIN is needed under the floor.'); return; } pinned = true; }
+          if (g && v > 0 && v < g.floor && RANK[S.user.role] < 2) { const m = await askPin(`Manager PIN to list #${d.stockNo} at ${money(v)} (under the ${money(g.floor)} floor: ${money(swProfit(v, g.cost, d))} profit)`, 2); if (!m) { toast('Not saved: a manager PIN is needed under the floor.'); return; } pinned = true; }
           try { await Store.swappaList(S.user, S.store, d.id, v, url, code); if (!pinned) close(); toast(pinned ? 'Listing saved (manager approved)' : 'Listing saved'); W.tab = 'listed'; again(); }
           catch (e) { if (pinned) toast(e.message); else L.querySelector('#ls-e').textContent = e.message; } }; }); });
   const SKIP_WHY = ['Store-only (sell in store)', 'Not worth listing (under $65 profit)', 'Going to wholesale / Atlas', 'Carrier locked (AT&T)', 'Other'];
@@ -8668,11 +8679,10 @@ async function viewQuote(el){
 /* ---------------- DASHBOARDS ----------------
    Owner (Sam, the only owner/admin account): all three stores at a glance, red flags, who's in, drill-down per store.
    Everyone else: their own day and month, their store's to-do list, the repair lineup. The owner can switch to the store view. */
-const DASH_SWAPPA_NET = 0.87;   /* old flat estimate, kept for the Swappa tab's quick margin */
-/* Swappa net, same as Sam's Cost Calc sheet: 0.884375 × price (Swappa + PayPal fees) − shipping. Shipping = the real label cost when the POS bought it,
-   else phones $11 ($27 over $675), tablets/computers $18 ($33 over $675). */
+/* Swappa net (Dec 7 '26): the sale price minus the real Swappa + PayPal fees (see SWF), minus the real label cost when the POS bought it,
+   else the usual label for that box (phones $11.74 / ~$26 over $675, tablets/computers $21.50 / ~$38). */
 let DASH_SHIP = {};
-const swappaNet = d => { const p = +d.soldPrice || 0, big = p > 675, tab = ['ipad', 'mac'].includes(devKind(d)); const sh = DASH_SHIP[d.id] ?? (tab ? (big ? 33 : 18) : (big ? 27 : 11)); return p * 0.884375 - sh; };
+const swappaNet = d => { const p = +d.soldPrice || 0; if (!p) return 0; const f = swFees(p); return p - f.swappa - f.paypal - (DASH_SHIP[d.id] ?? swShip(p, d)); };
 /* Atlas (wholesale) profit for a store in a period: only devices Atlas has priced (from their payout statement), in the period the payout was recorded.
    Nov 28 (Sam): each phone's profit goes to the store that BOUGHT it (its buyback), not the store that shipped the box; batch fees stay with the shipping store.
    Kept out of the daily / monthly sales and profit: it shows in its own Atlas area. */
