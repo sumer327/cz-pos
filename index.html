@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796676159";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796678979";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8718,7 +8718,7 @@ function atlasProfit(batches, devs, st, from, to, buyStore){
   const dvm = Object.fromEntries(devs.map(d => [d.id, d])), bsm = buyStore || {};
   const bs = batches.filter(b => b.payout != null && b.paidAt && new Date(b.paidAt) >= from && new Date(b.paidAt) < to);
   let n = 0, rev = 0, cost = 0;
-  bs.forEach(b => { (b.deviceIds || []).forEach(id => { const d = dvm[id]; if (!d || d.soldPrice == null) return; if (st && (bsm[id] || b.store) !== st) return; n++; rev += +d.soldPrice; cost += (+d.cost || 0) + (+d.partsCost || 0); });
+  bs.forEach(b => { (b.deviceIds || []).forEach(id => { const d = dvm[id]; if (!d || d.soldPrice == null) return; if (st && (bsm[id] || (/^(DZ|BV|PT)/.exec(d.bbId || '') || [])[1] || b.store) !== st) return;   /* Dec 7: store that bought it (from the buyback #) */ n++; rev += +d.soldPrice; cost += (+d.cost || 0) + (+d.partsCost || 0); });
     /* boxes shipped before the POS: phones carried on the batch itself (from Josh's Atlas sheet), credited to that store */
     (b.devices || []).filter(x => x.sheet && x.price != null).forEach(x => { if (st && b.store !== st) return; n++; rev += +x.price || 0; cost += +x.cost || 0; });
     if (!st || b.store === st) rev += +b.adjust || 0; });
