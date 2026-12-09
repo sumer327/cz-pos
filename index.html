@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796678979";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796775930";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -7256,7 +7256,8 @@ async function viewRepair(el){
         ${po.length ? `<div class="tbl"><table><tbody>${po.map(o => `<tr><td>${esc(o.name)} ×${o.qty}</td><td><span class="pill ${o.status === 'received' ? 'ok' : o.status === 'ordered' ? 'acc' : 'bad'}">${poSt(o)}</span>${o.ref ? ` <span class="small muted">${esc(o.ref)}</span>` : ''}${o.cost ? ` <span class="small muted">${cents(o.cost)}</span>` : ''}</td><td class="r">${poEditBtns(o)}</td></tr>`).join('')}</tbody></table></div>` : ''}
         ${d.status === 'repair' ? `<div class="row" style="align-items:flex-start">${partPickHTML('r-part', 'Type the part you\'re using, e.g. 13 pro battery')}<button id="r-use">Use part</button></div>
         <div class="row" style="gap:6px"><input id="r-xn" placeholder="Part not in stock (e.g. Battery from Sentrix)" style="flex:2;min-width:160px"><input id="r-xc" inputmode="decimal" placeholder="Cost $" style="flex:1;min-width:80px;max-width:110px"><button id="r-xadd">Add cost</button></div>
-        <button id="r-order">+ Order a part for this device</button>` : ''}
+        <button id="r-order">+ Order a part for this device</button>
+        <div class="row" style="gap:6px"><button id="r-rma">Old part off this phone → RMA</button><button id="r-refurb">Old screen → refurb</button></div>` : ''}
       </div>
       ${d.status === 'repair' ? `<div class="panel stack"><h3>Repair finished?</h3>
         <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap"><div class="field" style="margin:0"><label class="label" for="r-bh">Battery health now</label><input id="r-bh" inputmode="numeric" placeholder="${d.battery ? d.battery + '%' : 'e.g. 100'}" style="width:120px"></div>
@@ -7273,6 +7274,38 @@ async function viewRepair(el){
   $('#r-st') && ($('#r-st').onchange = e => up({repairStatus: e.target.value}, null, 'Repair status: ' + REPAIR_LABEL[e.target.value]));
   $('#r-tech') && ($('#r-tech').onchange = async e => { try { await Store.deviceTech(S.user, S.store, d.id, e.target.value || null); toast(e.target.value ? 'Assigned to ' + staffName(e.target.value) : 'Unassigned'); viewRepair(el); } catch (x) { toast(x.message); } });
   $('#r-label').onclick = () => labelSheet(d);
+  /* Dec 8 (James): when a part on a repair-stock phone gets replaced, the old one (a screen we put in before, still under Sentrix warranty)
+     can go to RMA or refurb from here, like on a ticket. Shelf counts don't change; the phone's log gets a note. */
+  const dName = `#${d.stockNo} ${d.model}`;
+  $('#r-rma') && ($('#r-rma').onclick = () => { const used = [...new Set((d.partsUsed || []).filter(p => !p.defective && !p.sheet).map(p => p.name))];
+    const why = ['Old part we installed before · still under Sentrix warranty', 'Defective / failed', 'Wrong part'];
+    sheet(`<div class="row" style="justify-content:space-between"><h3>Old part → RMA · ${esc(dName)}</h3><button data-close>Close</button></div>
+      <p class="small muted" style="margin:0">The part you took off this phone goes in the RMA bin for Sentrix credit. Shelf counts and this phone's cost don't change. (A part you pulled from the shelf for this phone that failed uses <b>Defective → RMA</b> next to it instead.)</p>
+      <div class="field"><label class="label" for="dr-n">Part</label><input id="dr-n" list="dr-dl" placeholder="${esc(d.model)} LCD" autocomplete="off"><datalist id="dr-dl">${used.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+      ${used.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${used.map(n => `<button data-drq="${esc(n)}" style="min-height:32px;padding:2px 10px;font-size:13px">${esc(n)}</button>`).join('')}</div>` : ''}
+      <div class="field"><label class="label" for="dr-r">Why it's going back</label><input id="dr-r" list="dr-wl" autocomplete="off" value="${esc(why[0])}"><datalist id="dr-wl">${why.map(w => `<option value="${esc(w)}">`).join('')}</datalist></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${why.map(w => `<button data-drw="${esc(w)}" style="min-height:32px;padding:2px 10px;font-size:13px">${esc(w.split(' · ')[0])}</button>`).join('')}</div>
+      <div class="err" id="dr-e" role="alert"></div><button class="primary" id="dr-go">Add to RMA and print label</button>`,
+    (L, close) => { const n = L.querySelector('#dr-n'), r = L.querySelector('#dr-r');
+      L.querySelectorAll('[data-drq]').forEach(x => x.onclick = () => { n.value = x.dataset.drq; });
+      L.querySelectorAll('[data-drw]').forEach(x => x.onclick = () => { r.value = x.dataset.drw; });
+      L.querySelector('#dr-go').onclick = async e => { const name = n.value.trim(), w = r.value.trim();
+        if (!name) { L.querySelector('#dr-e').textContent = 'Type or pick the part.'; return; } if (!w) { L.querySelector('#dr-e').textContent = "Say why it's going back."; return; }
+        e.target.disabled = true;
+        try { await Store.rmaLoose(S.user, d.store, name, `${w} · ${dName}`, null, null); await Store.repairUpdate(S.user, d.store, d.id, {}, `Old part to RMA: ${name} (${w})`).catch(() => {});
+          close(); toast('In RMA'); binLabelSheet('RMA', {name, device: dName, reason: w, store: d.store, by: S.user.id}); viewRepair(el); }
+        catch (err) { L.querySelector('#dr-e').textContent = err.message; e.target.disabled = false; } }; }); });
+  $('#r-refurb') && ($('#r-refurb').onclick = () => { const where = ['Old screen we installed before', 'Original screen · still good', 'Other'];
+    sheet(`<div class="row" style="justify-content:space-between"><h3>Old screen → refurb · ${esc(dName)}</h3><button data-close>Close</button></div>
+      <p class="small muted" style="margin:0">The screen you took off this phone goes in the refurb bin for credit. Shelf counts and this phone's cost don't change.</p>
+      <div class="field"><label class="label" for="df-m">Screen model</label><input id="df-m" value="${esc(d.model || '')}"></div>
+      <div class="field"><label class="label" for="df-r">Where it came from</label><select id="df-r">${where.map(w => `<option>${esc(w)}</option>`).join('')}</select></div>
+      <div class="err" id="df-e" role="alert"></div><button class="primary" id="df-go">Add to refurb and print label</button>`,
+    (L, close) => L.querySelector('#df-go').onclick = async e => { const m = L.querySelector('#df-m').value.trim(), w = L.querySelector('#df-r').value;
+      if (!m) { L.querySelector('#df-e').textContent = 'Type the model.'; return; } e.target.disabled = true;
+      try { await Store.addRefurb(S.user, d.store, m, dName, w); await Store.repairUpdate(S.user, d.store, d.id, {}, `Old screen to refurb: ${m} (${w})`).catch(() => {});
+        close(); toast('Refurb +1'); binLabelSheet('REFURB', {name: m, device: dName, reason: w, store: d.store, by: S.user.id}); viewRepair(el); }
+      catch (err) { L.querySelector('#df-e').textContent = err.message; e.target.disabled = false; } }); });
   $('#r-edit').onclick = () => deviceEditSheet(d, () => viewRepair(el));
   $('#r-bos') && ($('#r-bos').onclick = () => bosSheet(d.buybackId, d.id));
   $('#r-bbr') && ($('#r-bbr').onclick = () => buybackRecordSheet(d.buybackId, d.id));
