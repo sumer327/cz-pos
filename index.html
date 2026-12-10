@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796936000";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937000";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -792,6 +792,8 @@ const DemoStore = {
     delete row.notes; d.tickets.unshift(row);
     this.log(d, emp.id, store, 'Ticket created', `#${row.number} ${row.subject}`); this.save(d); return row;
   },
+  async transferTicket(emp, store, id, to, reason){ const d = this.db(); const t = d.tickets.find(x => x.id === id); if (!t) throw new Error('Ticket not found.'); if (t.store === to) throw new Error('The ticket is already at that store.');
+    const msg = `Moved ${STORES[t.store]} → ${STORES[to]}${reason ? ' · ' + reason : ''}`; t.store = to; t.comments = [{at: now(), who: emp.id, text: msg, sys: true}, ...(t.comments || [])]; this.log(d, emp.id, store, 'Ticket moved', '#' + t.number + ' ' + msg); this.save(d); return t; },
   async updateTicket(emp, store, id, patch){
     const d = this.db(); const t = d.tickets.find(x => x.id === id); const changes = [];
     if (patch.status === 'resolved' && t.status !== 'resolved' && needsBH(t) && !t.bh && !t.bhSkip && !('bh' in patch)) throw new Error('Record battery health (BH %) on this iPhone ticket before resolving it.');
@@ -1530,6 +1532,7 @@ const LiveStore = {
     if (error) throw error; this.keep(this.cT, data); return (data || []).length; },
   async createTicket(emp, store, t){ return this.rpc('pos_create_ticket', {p_pin: this.pinFor(emp), p_store: store, p_t: t}); },
   async updateTicket(emp, store, id, patch){ return this.rpc('pos_update_ticket', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_patch: patch}); },
+  async transferTicket(emp, store, id, to, reason){ return this.rpc('pos_ticket_transfer', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_to: to, p_reason: reason || null}); },
   async deleteTicket(emp, store, id, reason){ const r = await this.rpc('pos_delete_ticket', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason}); this.cT.delete(id); return r; },
   async setPasscode(emp, store, id, v){ const r = await this.rpc('pos_set_passcode', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_passcode: v || ''}); this.keep(this.cT, [r]); return r; },
   async deleteComment(emp, store, id, cid){ return this.rpc('pos_ticket_comment_delete', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_comment: cid}); },
@@ -1801,7 +1804,7 @@ function renderSignIn(){
   };
 }
 
-/* After the PIN: pick the store you're working at today. Clocked-in staff go straight to the store they're clocked in at. */
+/* After the PIN: pick the store you're working at today. Clocked-in staff go straight to this computer's store (or, on a computer that never picked one, the store they're clocked in at). */
 function renderPickStore(emp, openP){
   const last = ls.get('czpos-store', null);
   $('#app').innerHTML = `<div class="lock panel stack">
@@ -1900,7 +1903,7 @@ async function renderLock(clear = true){
       if (emp.needsProfile) { const ok = await profileSheet(emp, pin); if (!ok) { pin = ''; draw(); return; } }
       if (emp.pinReset) { const ok = await newPinSheet(emp, pin, true); if (!ok) { pin = ''; draw(); return; } }
       S.user = emp; const openP = await Store.openPunch(emp.id); S.user = null;
-      if (openP) return enterStore(emp, openP.store, openP);
+      if (openP) return enterStore(emp, ls.get('czpos-store', null) || openP.store, openP);   // Dec 10 (Josh): the computer's store wins, clocking in elsewhere doesn't switch it
       renderPickStore(emp, null);
     }
   };
@@ -2624,7 +2627,7 @@ async function viewTicket(el){
           <dt>Store</dt><dd>${STORES[t.store]}</dd>
           <dt>Checked in</dt><dd>${new Date(t.createdAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} by ${esc(staffName(t.by))}</dd>
         </dl>
-        ${t.status !== 'resolved' ? `<div class="row"><button id="t-label">Print label</button><button id="t-intake">Print intake receipt</button><button id="t-editd">Edit details</button><button class="primary" id="t-pay">${t.type === 'rework' && !due.length && !tInv.length ? 'Close rework (no charge)' : drafts.length && !due.length ? `Open invoice #${drafts[0].number} · ${cents(owed)}` : due.length || rsUnpaid.length ? 'Make invoice · ' + cents(dueSum + owed) : tInv.length ? 'Close ticket (paid)' : 'Make invoice'}</button><button id="t-due2">${dueText(t) ? 'Pickup: ' + esc(dueText(t)) : 'Set pickup time'}</button>${t.status !== 'customer' ? '<button id="t-ready">Ready for pickup</button>' : ''}</div>` : `<div class="row">${t.invoiceId ? '<span class="pill ok">Paid and resolved</span>' : ''}<button id="t-intake">Print intake receipt</button><button id="t-rework">Customer came back: open rework</button></div>`}
+        ${t.status !== 'resolved' ? `<div class="row"><button id="t-label">Print label</button><button id="t-intake">Print intake receipt</button><button id="t-editd">Edit details</button><button id="t-move">Move to another store</button><button class="primary" id="t-pay">${t.type === 'rework' && !due.length && !tInv.length ? 'Close rework (no charge)' : drafts.length && !due.length ? `Open invoice #${drafts[0].number} · ${cents(owed)}` : due.length || rsUnpaid.length ? 'Make invoice · ' + cents(dueSum + owed) : tInv.length ? 'Close ticket (paid)' : 'Make invoice'}</button><button id="t-due2">${dueText(t) ? 'Pickup: ' + esc(dueText(t)) : 'Set pickup time'}</button>${t.status !== 'customer' ? '<button id="t-ready">Ready for pickup</button>' : ''}</div>` : `<div class="row">${t.invoiceId ? '<span class="pill ok">Paid and resolved</span>' : ''}<button id="t-intake">Print intake receipt</button><button id="t-rework">Customer came back: open rework</button></div>`}
         ${reworks.length ? `<div class="small">Reworks: ${reworks.map(r => `<a data-goto="${r.id}" style="color:var(--accent);cursor:pointer">#${r.number}</a> ${stPill(r.status)}`).join(' ')}</div>` : ''}
       </div>
       ${parent ? `<div class="panel stack" style="border-left:4px solid var(--accent)">
@@ -2773,6 +2776,14 @@ Close it anyway?`)) { e.target.value = t.status; return; }
       L.querySelector('#pe-go').onclick = async () => { try { await Store.setPasscode(S.user, S.store, t.id, v); close(); toast('Passcode saved'); viewTicket(el); } catch (e) { L.querySelector('#pe-e').textContent = e.message; } }; }); };
   $('#t-intake').onclick = () => printIntake(t, c);
   /* fix a wrong device / subject / IMEI / call-back after check-in (charges already added stay; swap them if the model changed) */
+  $('#t-move') && ($('#t-move').onclick = () => sheet(`<div class="row" style="justify-content:space-between"><h3>Move ticket #${t.number} to another store</h3><button data-close>Close</button></div>
+    <p class="small muted" style="margin:0">Now at <b>${STORES[t.store]}</b>. The ticket, its charges and notes move together. Parts already pulled stay counted at ${STORES[t.store]}; special-order parts not ordered yet move with it, ones already ordered still ship to ${STORES[t.store]}.</p>
+    <div class="grid g2">${Object.entries(STORES).filter(([k]) => k !== t.store).map(([k, v]) => `<button data-mv="${k}" style="min-height:56px"><b>${v}</b> <span class="muted">· ${k}</span></button>`).join('')}</div>
+    <div class="field"><label class="label" for="mv-r">Why? (optional)</label><input id="mv-r" placeholder="Customer will pick up at Potranco"></div>
+    <div class="err" id="mv-e" role="alert"></div>`, (L, close) => {
+      L.querySelectorAll('[data-mv]').forEach(b => b.onclick = async () => { b.disabled = true;
+        try { await Store.transferTicket(S.user, S.store, t.id, b.dataset.mv, L.querySelector('#mv-r').value.trim()); close(); toast(`Ticket #${t.number} moved to ${STORES[b.dataset.mv]}`); viewTicket(el); }
+        catch (e) { b.disabled = false; L.querySelector('#mv-e').textContent = e.message; } }); }));
   $('#t-editd') && ($('#t-editd').onclick = () => sheet(`<div class="row" style="justify-content:space-between"><h3>Edit ticket #${t.number}</h3><button data-close>Close</button></div>
     <div class="field"><label class="label" for="te-dev">Device</label><input id="te-dev" value="${esc(t.device || '')}" placeholder="iPhone 12 Pro"></div>
     <div class="field"><label class="label" for="te-sub">Subject</label><input id="te-sub" value="${esc(t.subject || '')}"></div>
@@ -6161,7 +6172,7 @@ async function viewClock(el){
     <div class="panel stack">
       <div class="label">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div>
       <h2>${open ? `Clocked in at ${STORES[open.store]} since ${fmtTime(open.t_in)}` : `You're not clocked in`}</h2>
-      ${open && open.store !== S.store ? `<div class="banner warn small">You're clocked in at ${STORES[open.store]}, not here. Clock out, then clock in at ${STORES[S.store]}.</div>` : ''}
+      ${open && open.store !== S.store ? (can(2) ? `<div class="banner small">You're clocked in at ${STORES[open.store]} and working at ${STORES[S.store]}. That's fine if you move between stores on salary.</div>` : `<div class="banner warn small">You're clocked in at ${STORES[open.store]}, not here. Clock out, then clock in at ${STORES[S.store]}.</div>`) : ''}
       <button class="${open ? 'danger' : 'primary'}" id="clk" style="min-height:64px;font-size:18px">${open ? 'Clock out' : `Clock in at ${STORES[S.store]}`}</button>${open ? '' : `<button class="small" id="clk-sw" style="align-self:center">Not at ${STORES[S.store]}? Pick another store</button>`}
       <div class="row" style="justify-content:center;gap:8px"><button class="small" id="clk-pin">Change my PIN</button><button class="small" id="clk-prn">Printers</button></div>
       <p class="muted small">Clock-ins only work from a store computer. Forgot to clock in or out? Ask a manager to fix your hours on the Timesheets tab.</p>
