@@ -296,7 +296,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937500";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937501";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -5628,7 +5628,7 @@ async function viewTechboard(el){
         <div class="small muted">${esc((c.name || 'Walk-in').split(' ')[0])}${(t.callback || c.phone) ? ` · <a href="tel:${esc(String(t.callback || c.phone).replace(/\D/g, ''))}" class="num" style="color:inherit;font-weight:600">${t.callback ? 'call back ' : ''}${fmtPhone(t.callback || c.phone)}</a>` : ''} · in ${fmtDate(t.createdAt)} ${fmtTime(t.createdAt)}${S.tbTech === 'all' ? ' · ' + esc(t.techId ? staffName(t.techId) : 'unassigned') : ''}</div>
         ${rf ? '<div class="banner warn small" style="padding:6px 10px">Original screen goes in the <b>refurb bin</b></div>' : ''}
         <div class="row" style="gap:6px">
-          <select data-st="${t.id}" aria-label="Status" style="width:auto;min-height:36px">${TSTATUS.filter(([k]) => ['new', 'progress', 'board', 'approval', 'awaiting', 'order', 'parts', 'customer'].includes(k)).map(([k, l]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select data-st="${t.id}" aria-label="Status" style="width:auto;min-height:36px">${TSTATUS.filter(([k]) => k !== 'resolved' /* Dec 11 (Isaac): all statuses; Resolved stays at checkout */).map(([k, l]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
           ${S.tbTech === 'all' || UN ? `<select data-as="${t.id}" aria-label="Tech" style="width:auto;min-height:36px"><option value="">Unassigned</option>${techOpts(t.techId)}</select>` : ''}
           ${t.passcode && t.passcode !== 'None' ? `<button data-pc="${t.id}" style="min-height:36px;padding:2px 10px">Passcode</button>` : ''}
           <button data-due="${t.id}" style="min-height:36px;padding:2px 10px">Pickup time</button>
