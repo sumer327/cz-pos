@@ -111,6 +111,16 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .appbar .r1{padding-block:8px}
 .appbar .r2{padding-block:2px 0;border-top:1px solid rgba(255,255,255,.07)}
 /* Thanksgiving week (auto-off after Fri Nov 27): autumn stripe, leaf by the logo, lock-screen line + leaves, amber PIN dots, clock and receipt lines */
+/* Christmas theme (Dec 12 2026, Sam picked "Classic"): html.xmas, auto-off Jan 2 2027 */
+html.xmas{--bar:#163b27;--accent:#b3202a;--accent-ink:#fff;--accent-soft:#fbe4e5;--bg:#f4f1ea;--line:#e2dccd;--soft:#ece6d8}
+html.xmas .tabs button[aria-current="page"]{background:#1f6b3a;border-color:#1f6b3a;color:#fff}
+html.xmas .panel{border-top:3px solid #1f6b3a}
+html.xmas .appbar::after{content:"";position:absolute;left:0;right:0;top:100%;height:36px;z-index:21;pointer-events:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22150%22%20height%3D%2236%22%3E%3Cpath%20d%3D%22M0%206%20Q37.5%2022%2075%206%20T150%206%22%20fill%3D%22none%22%20stroke%3D%22%231f3d28%22%20stroke-width%3D%221.6%22/%3E%3Cg%20transform%3D%22translate%2825%200%29%22%3E%3Crect%20x%3D%22-1.6%22%20y%3D%2213%22%20width%3D%223.2%22%20height%3D%224%22%20rx%3D%221%22%20fill%3D%22%233a3a3a%22/%3E%3Cellipse%20cx%3D%220%22%20cy%3D%2223%22%20rx%3D%224.2%22%20ry%3D%226.5%22%20fill%3D%22%23e3342f%22/%3E%3Cellipse%20cx%3D%22-1.3%22%20cy%3D%2220.5%22%20rx%3D%221.2%22%20ry%3D%222.2%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22/%3E%3Ccircle%20cx%3D%220%22%20cy%3D%2223%22%20r%3D%2210%22%20fill%3D%22%23e3342f%22%20opacity%3D%22.18%22/%3E%3C/g%3E%3Cg%20transform%3D%22translate%2875%20-8%29%22%3E%3Crect%20x%3D%22-1.6%22%20y%3D%2213%22%20width%3D%223.2%22%20height%3D%224%22%20rx%3D%221%22%20fill%3D%22%233a3a3a%22/%3E%3Cellipse%20cx%3D%220%22%20cy%3D%2223%22%20rx%3D%224.2%22%20ry%3D%226.5%22%20fill%3D%22%23f6c343%22/%3E%3Cellipse%20cx%3D%22-1.3%22%20cy%3D%2220.5%22%20rx%3D%221.2%22%20ry%3D%222.2%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22/%3E%3Ccircle%20cx%3D%220%22%20cy%3D%2223%22%20r%3D%2210%22%20fill%3D%22%23f6c343%22%20opacity%3D%22.18%22/%3E%3C/g%3E%3Cg%20transform%3D%22translate%28125%200%29%22%3E%3Crect%20x%3D%22-1.6%22%20y%3D%2213%22%20width%3D%223.2%22%20height%3D%224%22%20rx%3D%221%22%20fill%3D%22%233a3a3a%22/%3E%3Cellipse%20cx%3D%220%22%20cy%3D%2223%22%20rx%3D%224.2%22%20ry%3D%226.5%22%20fill%3D%22%232fb55d%22/%3E%3Cellipse%20cx%3D%22-1.3%22%20cy%3D%2220.5%22%20rx%3D%221.2%22%20ry%3D%222.2%22%20fill%3D%22%23fff%22%20opacity%3D%22.55%22/%3E%3Ccircle%20cx%3D%220%22%20cy%3D%2223%22%20r%3D%2210%22%20fill%3D%22%232fb55d%22%20opacity%3D%22.18%22/%3E%3C/g%3E%3C/svg%3E") repeat-x 0 0/150px 36px;animation:xmasTw 2.4s ease-in-out infinite}
+@keyframes xmasTw{50%{filter:brightness(1.35) saturate(1.25)}}
+html.xmas .appbar{margin-bottom:26px}
+html.xmas .appbar .logo::after{content:" 🎄";font-size:15px}
+#xmas-snow{position:fixed;inset:0;pointer-events:none;z-index:15}
+@media (prefers-reduced-motion: reduce){html.xmas .appbar::after{animation:none}#xmas-snow{display:none}}
 html.thx .appbar{border-bottom:3px solid;border-image:linear-gradient(90deg,#9a3412,#d97706,#ca8a04,#b45309,#7c2d12) 1}
 html.thx .appbar .logo::after{content:" 🍂";font-size:14px}
 .tg-note{display:none}html.thx .tg-note{display:block;text-align:center;color:#b45309;font-size:14px;margin:-6px 0 2px}
@@ -296,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937502";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937503";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -408,6 +418,12 @@ const DAILY_GOAL = 1000;   /* daily profit goal per store */
 const ACC_GOAL = 150;      /* daily accessories goal per store */
 /* Counter test for every buy. req = can't buy if it fails. fix = what goes on the repair-stock list when it fails. */
 /* dark mode: the button in the top bar sets it per computer (remembered on this browser) */
+if ((Date.now() < Date.parse('2027-01-02T06:00:00Z') && !/[?&]xmas=0/.test(location.search)) || /[?&]xmas=1/.test(location.search)) document.documentElement.classList.add('xmas');   /* Christmas theme: ends Fri Jan 1 midnight CT */
+(function(){ const go = () => { if (!document.documentElement.classList.contains('xmas') || matchMedia('(prefers-reduced-motion: reduce)').matches || document.getElementById('xmas-snow')) return;
+  const c = document.createElement('canvas'); c.id = 'xmas-snow'; document.body.appendChild(c); const x = c.getContext('2d'); let W, H; const rs = () => { W = c.width = innerWidth; H = c.height = innerHeight; }; rs(); addEventListener('resize', rs);
+  const f = Array.from({length: 40}, () => ({x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.5, s: .3 + Math.random() * .8, d: Math.random() * 6}));
+  const t = () => { if (!document.hidden) { x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(160,190,220,.55)'; f.forEach(o => { o.y += o.s; o.x += Math.sin((o.y + o.d * 40) / 50) * .4; if (o.y > H) { o.y = -5; o.x = Math.random() * W; } x.beginPath(); x.arc(o.x, o.y, o.r, 0, 7); x.fill(); }); } requestAnimationFrame(t); }; t(); };
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go); else go(); })();
 if (Date.now() < Date.parse('2026-11-28T06:00:00Z') || /[?&]tg=1/.test(location.search)) document.documentElement.classList.add('thx');   /* Thanksgiving touch: ends Fri Nov 27 midnight CT */
 try { const th = localStorage.getItem('czpos-theme'); if (th === 'dark' || th === 'light') document.documentElement.dataset.theme = th; } catch {}
 const tgOn = () => document.documentElement.classList.contains('thx');
