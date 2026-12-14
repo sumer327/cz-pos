@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937503";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937504";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -7882,7 +7882,10 @@ function shipAddrSheet(x, d, after){
 function shipLabelSheet(x, d, after){
   if (!shipAddrReady(x)) return shipAddrSheet(x, d, after);
   const st = {to: {name: x.paypalTo?.name || x.paypalPayer || x.buyer || '', street1: '', street2: '', city: '', state: '', zip: '', ...(x.paypalTo || {})}, pay: {id: x.saleTxn}, box: shipBoxFor(d), rates: null, rate: null, test: !SHIP_LIVE, notify: true, busy: false,
-    ins: (+d?.soldPrice || 0) > 675 ? Math.ceil(+d.soldPrice) : 0, sig: (+d?.soldPrice || 0) >= 750 ? 'STANDARD' : ''};   /* signature (Nov 27, Josh): on by default at $750+ */   /* insurance (Nov 24): default = sale price over $675, else none; any amount can be typed */
+    ins: 0, sig: ''};
+  /* Dec 14 (Isaac): insurance + signature only when the buyer paid $750+ after tax (PayPal amount), or it's a PlayStation. Otherwise neither is offered. */
+  const paidAT = +x.paypalAmount || +d?.soldPrice || 0, isPS = /playstation|\bps[345]\b/i.test(d?.model || ''), protect = paidAT >= 750 || isPS;
+  if (protect) { st.ins = Math.ceil(paidAT); st.sig = 'STANDARD'; }
   const f = (k, l, ph, w) => `<div class="field" ${w ? `style="grid-column:${w}"` : ''}><label class="label" for="sh-${k}">${l}</label><input id="sh-${k}" data-to="${k}" value="${esc(st.to[k] || '')}" placeholder="${ph || ''}" autocomplete="off"></div>`;
   sheet(`<style>[data-box][aria-pressed=true],[data-ins][aria-pressed=true],[data-sig][aria-pressed=true],[data-rate][aria-pressed=true],[data-pp][aria-pressed=true]{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}</style>
     <div class="row" style="justify-content:space-between"><h3>Ship ${esc(x.label)}</h3><button data-close>Close</button></div>
@@ -7892,13 +7895,7 @@ function shipLabelSheet(x, d, after){
     <div class="stack" style="gap:6px"><span class="label">2 · Box</span>
       <div class="row" style="gap:6px;flex-wrap:wrap">${[['small', 'Small Flat Rate', 'phones'], ['medium', 'Medium Flat Rate', 'tablets, some Macs'], ['custom', 'Custom box', 'measure it']].map(([k, l, h]) => `<button data-box="${k}" aria-pressed="${st.box === k}">${l}<span class="small muted" style="display:block">${h}</span></button>`).join('')}</div>
       <div class="grid g3" id="sh-dims" hidden>${['length', 'width', 'height'].map(k => `<div class="field"><label class="label" for="sh-${k}">${k[0].toUpperCase() + k.slice(1)} (in)</label><input id="sh-${k}" inputmode="decimal"></div>`).join('')}<div class="field"><label class="label" for="sh-weight">Weight (lb)</label><input id="sh-weight" inputmode="decimal"></div></div></div>
-    <div class="stack" style="gap:6px"><span class="label">Insurance</span>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button data-ins="0">None</button>${+d?.soldPrice > 0 ? `<button data-ins="${Math.ceil(+d.soldPrice)}">Sale price · ${money(Math.ceil(+d.soldPrice))}</button>` : ''}
-        <span class="row" style="gap:4px;align-items:center"><span class="small muted">or $</span><input id="sh-ins" inputmode="numeric" placeholder="amount" style="width:110px" aria-label="Insurance amount"></span></div>
-      <span class="small muted" id="sh-insnote"></span></div>
-    <div class="stack" style="gap:6px"><span class="label">Signature</span>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button data-sig="">None</button><button data-sig="STANDARD">Signature required</button><button data-sig="ADULT">Adult signature (21+)</button></div>
-      <span class="small muted" id="sh-signote"></span></div>
+    ${protect ? `<div class="banner acc small" style="margin:0"><b>Insurance (${money(Math.ceil(paidAT))}) + signature required</b> are added to this label: ${isPS ? 'it\'s a PlayStation' : `the buyer paid ${money(paidAT)} after tax ($750 or more)`}. Both are included in the postage price below.</div>` : ''}
     ${(SHIP_LIVE ? '' : '<div class="banner warn small">Shipping from the POS is in testing: this makes a test label only.</div>')}
     <label class="row small" style="gap:6px"><input type="checkbox" id="sh-notify" checked style="width:auto;min-height:0"> PayPal emails the buyer the tracking number</label>
     <div id="sh-rates"></div><div class="err" id="sh-e" role="alert"></div>
@@ -7918,14 +7915,14 @@ function shipLabelSheet(x, d, after){
     const loadPP = force => paypalRecent(force).then(drawPP).catch(e => { $l('#sh-pp').innerHTML = `<span class="small" style="color:var(--bad)">PayPal: ${esc(e.message)}</span> <span class="small muted">Type the address below.</span>`; });
     const box = () => { L.querySelectorAll('[data-box]').forEach(b => b.setAttribute('aria-pressed', b.dataset.box === st.box)); $l('#sh-dims').hidden = st.box !== 'custom'; reset(); };
     L.querySelectorAll('[data-box]').forEach(b => b.onclick = () => { st.box = b.dataset.box; box(); }); box();
-    const ins = () => { L.querySelectorAll('[data-ins]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ins === st.ins));
+    const ins = () => { if (!$l('#sh-insnote')) return reset(); L.querySelectorAll('[data-ins]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ins === st.ins));
       const typed = ![...L.querySelectorAll('[data-ins]')].some(b => +b.dataset.ins === st.ins); $l('#sh-ins').value = typed && st.ins ? st.ins : '';
       $l('#sh-insnote').textContent = st.ins ? `Insured for ${money(st.ins)}. The cost is included in the postage price below.` : 'Not insured beyond what USPS includes with Priority Mail.'; reset(); };
     L.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { st.ins = +b.dataset.ins; ins(); });
-    const sig = () => { L.querySelectorAll('[data-sig]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sig === st.sig));
+    const sig = () => { if (!$l('#sh-signote')) return; L.querySelectorAll('[data-sig]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sig === st.sig));
       $l('#sh-signote').textContent = st.sig ? `USPS gets a signature at delivery${st.sig === 'ADULT' ? ' from someone 21 or older' : ''}. The cost is included in the postage price below.` : 'No signature: USPS can leave it at the door.'; };
     L.querySelectorAll('[data-sig]').forEach(b => b.onclick = () => { st.sig = b.dataset.sig; sig(); reset(); }); sig();
-    $l('#sh-ins').oninput = e => { const v = Math.round(parseFloat(e.target.value.replace(/[$,]/g, '')) || 0); st.ins = Math.max(0, Math.min(5000, v)); L.querySelectorAll('[data-ins]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ins === st.ins && !e.target.value)); $l('#sh-insnote').textContent = st.ins ? `Insured for ${money(st.ins)}. The cost is included in the postage price below.` : 'Not insured beyond what USPS includes with Priority Mail.'; reset(); };
+    $l('#sh-ins') && ($l('#sh-ins').oninput = e => { const v = Math.round(parseFloat(e.target.value.replace(/[$,]/g, '')) || 0); st.ins = Math.max(0, Math.min(5000, v)); L.querySelectorAll('[data-ins]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ins === st.ins && !e.target.value)); $l('#sh-insnote').textContent = st.ins ? `Insured for ${money(st.ins)}. The cost is included in the postage price below.` : 'Not insured beyond what USPS includes with Priority Mail.'; reset(); });
     ins();
     ['length', 'width', 'height', 'weight'].forEach(k => $l('#sh-' + k).oninput = reset);
     $l('#sh-test') && ($l('#sh-test').onchange = e => { st.test = e.target.checked; reset(); });
