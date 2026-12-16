@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937504";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937505";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -2581,6 +2581,8 @@ async function viewTickets(el){
 }
 async function viewTicketsKeepScroll(el){ const y = window.scrollY; await viewTickets(el); window.scrollTo(0, y); }
 
+/* Dec 15 (Josh): ticket title = device + repair, e.g. "Galaxy A23 Screen Replacement" */
+const tTitle = t => { const d = String(t.device || '').trim(), sub = String(t.subject || '').trim(); return !d ? sub : !sub ? d : sub.toLowerCase().includes(d.toLowerCase()) ? sub : `${d} ${sub}`; };
 async function viewTicket(el){
   await Store.loadTicket(S.ticketId);
   const [all, custs, parts, reqs, rmaAll, rfAll] = await Promise.all([Store.tickets(), Store.customers(), Store.parts(), Store.partOrders(), Store.rmaLog().catch(() => []), Store.refurbLog().then(r => r.log || []).catch(() => [])]);
@@ -2619,18 +2621,13 @@ async function viewTicket(el){
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
     <div class="stack">
       <div class="panel stack">
-        <div class="row" style="justify-content:space-between"><h3>Customer</h3><button id="t-cust">Open customer</button></div>
-        <dl class="kv"><dt>Name</dt><dd>${esc(c.name || '—')}</dd><dt>Phone</dt><dd class="num">${fmtPhone(c.phone)} ${c.phone ? '<button id="t-copyph" style="min-height:30px;padding:2px 8px">Copy</button>' : ''}</dd>${t.callback ? `<dt>Call back</dt><dd class="num"><a href="tel:${esc(t.callback)}" style="color:var(--accent);font-weight:600">${fmtPhone(t.callback)}</a> <span class="small muted">use this one</span></dd>` : ''}${c.email ? `<dt>Email</dt><dd>${esc(c.email)}</dd>` : ''}</dl>
-      </div>
-      <div class="panel stack">
-        <h2>${esc(t.subject)}</h2>
+        <h2>${esc(tTitle(t))}</h2>
         <div class="grid g2">
           <div class="field"><label class="label" for="t-st">Status</label><select id="t-st">${TSTATUS.map(([k, l]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
           <div class="field"><label class="label" for="t-tech">Tech</label><select id="t-tech"><option value="">${!t.techId && t.rsTech ? esc(t.rsTech) + ' (RepairShopr)' : 'None assigned'}</option>${techs.map(e => `<option value="${e.id}" ${t.techId === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>
           <div class="field"><label class="label" for="t-pri">Priority</label><select id="t-pri">${PRIORITIES.map(([k, l]) => `<option value="${k}" ${(t.priority ?? 2) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         </div>
         <dl class="kv">
-          <dt>Device</dt><dd>${esc(t.device)}</dd>
           <dt>Issue</dt><dd>${esc(t.issue)}</dd>
           ${t.imei ? `<dt>IMEI / serial</dt><dd class="mono">${esc(t.imei)}</dd>` : ''}
           <dt>Passcode</dt><dd class="mono">${t.passcode === 'None' ? '<span class="muted">No passcode</span>' : t.passcode ? `<span id="pc">${isPattern(t.passcode) ? `<span style="display:inline-flex;gap:10px;align-items:center;vertical-align:middle">${patSVG(patSeq(t.passcode), 96)}<b>${patSeq(t.passcode).join(' → ')}</b></span>` : `<b>${esc(t.passcode)}</b>`}</span>` : '<span class="muted">Not given</span>'}
@@ -2645,6 +2642,10 @@ async function viewTicket(el){
         </dl>
         ${t.status !== 'resolved' ? `<div class="row"><button id="t-label">Print label</button><button id="t-intake">Print intake receipt</button><button id="t-editd">Edit details</button><button class="primary" id="t-pay">${t.type === 'rework' && !due.length && !tInv.length ? 'Close rework (no charge)' : drafts.length && !due.length ? `Open invoice #${drafts[0].number} · ${cents(owed)}` : due.length || rsUnpaid.length ? 'Make invoice · ' + cents(dueSum + owed) : tInv.length ? 'Close ticket (paid)' : 'Make invoice'}</button><button id="t-due2">${dueText(t) ? 'Pickup: ' + esc(dueText(t)) : 'Set pickup time'}</button>${t.status !== 'customer' ? '<button id="t-ready">Ready for pickup</button>' : ''}</div>` : `<div class="row">${t.invoiceId ? '<span class="pill ok">Paid and resolved</span>' : ''}<button id="t-intake">Print intake receipt</button><button id="t-rework">Customer came back: open rework</button></div>`}
         ${reworks.length ? `<div class="small">Reworks: ${reworks.map(r => `<a data-goto="${r.id}" style="color:var(--accent);cursor:pointer">#${r.number}</a> ${stPill(r.status)}`).join(' ')}</div>` : ''}
+      </div>
+      <div class="panel stack">
+        <div class="row" style="justify-content:space-between"><h3>Customer</h3><button id="t-cust">Open customer</button></div>
+        <dl class="kv"><dt>Name</dt><dd>${esc(c.name || '—')}</dd><dt>Phone</dt><dd class="num">${fmtPhone(c.phone)} ${c.phone ? '<button id="t-copyph" style="min-height:30px;padding:2px 8px">Copy</button>' : ''}</dd>${t.callback ? `<dt>Call back</dt><dd class="num"><a href="tel:${esc(t.callback)}" style="color:var(--accent);font-weight:600">${fmtPhone(t.callback)}</a> <span class="small muted">use this one</span></dd>` : ''}${c.email ? `<dt>Email</dt><dd>${esc(c.email)}</dd>` : ''}</dl>
       </div>
       ${parent ? `<div class="panel stack" style="border-left:4px solid var(--accent)">
         <div class="row" style="justify-content:space-between"><h3>From the original ticket #${parent.number}</h3><button id="t-parent2">Open #${parent.number}</button></div>
