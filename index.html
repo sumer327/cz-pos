@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937507";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937508";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8436,19 +8436,22 @@ async function viewRmaRefurb(box, parts, re){
   const [rma, ref] = await Promise.all([Store.rmaLog(), Store.refurbLog()]);
   const held = rma.filter(x => x.status === 'held' && (can(2) || x.store === S.store));
   const rh = ref.log.filter(x => x.status === 'held' && (can(2) || x.store === S.store));
+  const tnum = r => (String(r || '').match(/#(\d+)/) || [])[1] || '';
   const cnt = st => ({screens: rma.filter(x => x.status === 'held' && x.store === st && x.screen).length, small: rma.filter(x => x.status === 'held' && x.store === st && !x.screen).length, refurb: ref.count[st] || 0});
   box.innerHTML = `<div class="stack">
     <div class="grid g3">${Object.keys(STORES).map(st => { const c = cnt(st); return `<div class="panel stack" style="gap:6px"><h3>${STORES[st]}</h3>
       <div class="grid" style="grid-template-columns:1fr 1fr 1fr"><div class="stat"><span class="label">RMA screens</span><span class="v">${c.screens}</span></div><div class="stat"><span class="label">RMA small</span><span class="v">${c.small}</span></div><div class="stat"><span class="label">Refurb</span><span class="v">${c.refurb}</span></div></div></div>`; }).join('')}</div>
+    <div class="panel stack" style="gap:6px"><div class="field" style="margin:0"><label class="label" for="rm-scan">Scan an RMA or refurb label</label><input id="rm-scan" placeholder="Scan the label barcode, or type a part name or ticket #" autocomplete="off"></div>
+      <div class="small" id="rm-scanmsg" role="status" aria-live="polite"><span class="muted">Each scan ticks that part below (one part per scan) so you can ship what's actually in the box. Typing filters the lists.</span></div></div>
     <div class="panel stack"><div class="row" style="justify-content:space-between"><h2>RMA</h2><button id="rm-add">+ Log a defective part</button></div>
       <p class="muted small" style="margin:0">Goes up automatically when a part is replaced on a rework ticket. Log parts that arrive dead from Sentrix here too. The screen count is screens only; small parts are logged but kept out of it, same as today.</p>
       <div class="tbl"><table><thead><tr>${can(2) ? '<th></th>' : ''}<th>Part</th><th>Why</th><th>Store</th><th>When</th><th>By</th><th></th></tr></thead><tbody>
-      ${held.map(x => `<tr>${can(2) ? `<td><input type="checkbox" data-rmsel="${x.id}" style="width:auto;min-height:auto" aria-label="Select"></td>` : ''}<td>${esc(x.name)} ${x.screen ? '<span class="pill">screen</span>' : '<span class="pill">small part</span>'}</td><td class="small">${esc(x.reason)}</td><td>${x.store}</td><td class="small">${fmtDate(x.at)}</td><td class="small">${esc(staffName(x.by))}</td><td class="r" style="white-space:nowrap"><button data-rml="${x.id}" style="min-height:30px;padding:2px 8px;font-size:12px">Label</button>${RMA_REMOVE_READY ? ` <button data-rmx="${x.id}" title="Added by mistake? Take it off RMA." style="min-height:30px;padding:2px 8px;font-size:12px">✕</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="${can(2) ? 7 : 6}" class="muted">No RMA parts on hand.</td></tr>`}
+      ${held.map(x => `<tr data-scanrow="rma" data-tk="${esc(tnum(x.reason || x.ref))}" data-q="${esc([x.name, x.reason, x.ref, x.store].join(' ').toLowerCase())}">${can(2) ? `<td><input type="checkbox" data-rmsel="${x.id}" style="width:auto;min-height:auto" aria-label="Select"></td>` : ''}<td>${esc(x.name)} ${x.screen ? '<span class="pill">screen</span>' : '<span class="pill">small part</span>'}</td><td class="small">${esc(x.reason)}</td><td>${x.store}</td><td class="small">${fmtDate(x.at)}</td><td class="small">${esc(staffName(x.by))}</td><td class="r" style="white-space:nowrap"><button data-rml="${x.id}" style="min-height:30px;padding:2px 8px;font-size:12px">Label</button>${RMA_REMOVE_READY ? ` <button data-rmx="${x.id}" title="Added by mistake? Take it off RMA." style="min-height:30px;padding:2px 8px;font-size:12px">✕</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="${can(2) ? 7 : 6}" class="muted">No RMA parts on hand.</td></tr>`}
       </tbody></table></div>${can(2) && held.length ? '<button id="rm-ship">Ship selected to Sentrix</button>' : ''}</div>
     <div class="panel stack"><div class="row" style="justify-content:space-between"><h2>Refurb</h2><button id="rf-add">+ Add a refurb screen</button></div>
       <p class="muted small" style="margin:0">Goes up automatically on every Glass Only invoice line (any model, any quality). Add screens pulled from repair-stock phones or a customer's screen that turned out good with the button.</p>
       <div class="tbl"><table><thead><tr>${can(2) ? '<th></th>' : ''}<th>Model</th><th>Why</th><th>From</th><th>Store</th><th>When</th><th></th></tr></thead><tbody>
-      ${rh.map(x => `<tr>${can(2) ? `<td><input type="checkbox" data-rfsel="${x.id}" style="width:auto;min-height:auto" aria-label="Select"></td>` : ''}<td>${esc(x.model)}</td><td class="small">${esc(x.reason)}</td><td class="small">${esc(x.ref)}</td><td>${x.store}</td><td class="small">${fmtDate(x.at)}</td><td class="r"><button data-rfl2="${x.id}" style="min-height:30px;padding:2px 8px;font-size:12px">Label</button></td></tr>`).join('') || `<tr><td colspan="${can(2) ? 7 : 6}" class="muted">No refurb screens logged in the POS yet.</td></tr>`}
+      ${rh.map(x => `<tr data-scanrow="refurb" data-tk="${esc(tnum(x.ref))}" data-q="${esc([x.model, x.reason, x.ref, x.store].join(' ').toLowerCase())}">${can(2) ? `<td><input type="checkbox" data-rfsel="${x.id}" style="width:auto;min-height:auto" aria-label="Select"></td>` : ''}<td>${esc(x.model)}</td><td class="small">${esc(x.reason)}</td><td class="small">${esc(x.ref)}</td><td>${x.store}</td><td class="small">${fmtDate(x.at)}</td><td class="r"><button data-rfl2="${x.id}" style="min-height:30px;padding:2px 8px;font-size:12px">Label</button></td></tr>`).join('') || `<tr><td colspan="${can(2) ? 7 : 6}" class="muted">No refurb screens logged in the POS yet.</td></tr>`}
       </tbody></table></div>${can(2) && rh.length ? '<button id="rf-ship">Ship selected for refurb credit</button>' : ''}</div></div>`;
   $('#rm-add').onclick = () => sheet(`<div class="row" style="justify-content:space-between"><h3>Log a defective part</h3><button data-close>Close</button></div>
     <div class="field"><label class="label" for="ra-p">Part</label><select id="ra-p"><option value="">Pick a part…</option>${parts.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
@@ -8465,12 +8468,28 @@ async function viewRmaRefurb(box, parts, re){
     <div class="field"><label class="label" for="sh-r">${kind === 'rma' ? 'Sentrix RMA #' : 'Refurb shipment / credit #'}</label><input id="sh-r"></div><button class="primary" id="sh-go">Mark shipped</button>`,
     (L, close) => L.querySelector('#sh-go').onclick = async () => { const ids = [...box.querySelectorAll(sel + ':checked')].map(x => x.dataset[sel === '[data-rmsel]' ? 'rmsel' : 'rfsel']);
       if (!ids.length) { toast('Select the items in the box first.'); return; } const n = await Store.shipOut(S.user, S.store, kind, ids, L.querySelector('#sh-r').value.trim()); close(); toast(`${n} marked shipped`); re(); });
-  const tnum = r => (String(r || '').match(/#(\d+)/) || [])[1] || '';
   box.querySelectorAll('[data-rmx]').forEach(b => b.onclick = () => rmaRemoveSheet(held.find(y => y.id === b.dataset.rmx), re));
   box.querySelectorAll('[data-rml]').forEach(b => b.onclick = () => { const x = held.find(y => y.id === b.dataset.rml); binLabelSheet('RMA', {name: x.name, reason: x.reason, ticket: tnum(x.reason || x.ref), store: x.store, by: x.by, at: x.at}); });
   box.querySelectorAll('[data-rfl2]').forEach(b => b.onclick = () => { const x = rh.find(y => y.id === b.dataset.rfl2); binLabelSheet('REFURB', {name: 'Original screen · ' + x.model, reason: x.reason, ticket: tnum(x.ref), store: x.store, by: x.by, at: x.at}); });
   $('#rm-ship') && ($('#rm-ship').onclick = () => ship('rma', '[data-rmsel]'));
   $('#rf-ship') && ($('#rf-ship').onclick = () => ship('refurb', '[data-rfsel]'));
+  /* Dec 16 (Josh): scan the RMA/refurb label (barcode = ticket #) to find and tick that part */
+  const scanIn = $('#rm-scan'), scanMsg = $('#rm-scanmsg'), rows = [...box.querySelectorAll('[data-scanrow]')];
+  const tick = r => { const c = r.querySelector('input[type=checkbox]'); if (c) c.checked = true; r.dataset.scanned = '1'; r.style.background = 'color-mix(in srgb, var(--ok) 14%, transparent)'; };
+  const filt = q => rows.forEach(r => { r.style.display = !q || r.dataset.q.includes(q) || r.dataset.tk === q ? '' : 'none'; });
+  const nameOf = r => (r.querySelector('td:nth-child(' + (can(2) ? 2 : 1) + ')')?.textContent || '').replace(/\s+(screen|small part)$/, '').trim();
+  const tally = () => { const n = rows.filter(r => r.dataset.scanned).length; return n ? ` · ${n} scanned so far` : ''; };
+  scanIn.oninput = () => filt(scanIn.value.trim().toLowerCase().replace(/^#/, ''));
+  scanIn.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault();
+    const q = scanIn.value.trim().toLowerCase().replace(/^#/, ''); if (!q) return;
+    const hits = rows.filter(r => r.dataset.tk === q || (!/^\d+$/.test(q) && r.dataset.q.includes(q)));
+    const next = hits.find(r => !r.dataset.scanned);
+    if (!hits.length) { scanMsg.innerHTML = `<span style="color:var(--bad);font-weight:700">Nothing in RMA or refurb matches "${esc(scanIn.value.trim())}".</span> It may already be shipped, or it's at another store.`; try { navigator.vibrate && navigator.vibrate(200); } catch {} }
+    else if (!next) scanMsg.innerHTML = `<span style="color:var(--warn);font-weight:700">Already scanned: ${esc(nameOf(hits[0]))}</span>${hits.length > 1 ? ` (all ${hits.length} parts on this ticket are ticked)` : ''}${tally()}`;
+    else { tick(next); next.scrollIntoView({block: 'center', behavior: 'smooth'}); const nm = nameOf(next);
+      scanMsg.innerHTML = `<span style="color:var(--ok);font-weight:700">✓ ${esc(nm)}</span> · ${next.dataset.scanrow === 'rma' ? 'RMA' : 'refurb'}${hits.length > 1 ? ` · ${hits.filter(r => r.dataset.scanned).length} of ${hits.length} on this ticket` : ''}${tally()}`; }
+    scanIn.value = ''; filt(''); scanIn.focus(); };
+  scanIn.focus();
 }
 
 /* ---------------- SENTRIX LOOKUP (Claude checks MobileSentrix, answers in the POS) ---------------- */
