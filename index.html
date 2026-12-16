@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937505";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937506";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -7566,6 +7566,10 @@ function ouDropSheet(d, after){
     (L, close) => L.querySelector('#od-go').onclick = async () => { const v = parseFloat(String(L.querySelector('#od-p').value).replace(/[$,]/g, ''));
       try { await Store.offerupDrop(S.user, S.store, d.id, v); close(); toast(`OfferUp price set to ${cents(v)}. It changes on OfferUp at the next sync.`); after && after(); } catch (e) { L.querySelector('#od-e').textContent = e.message; } });
 }
+/* Dec 16 (Sam): Needs OfferUp shows the Swappa price: NA for hot stock, Not posted if it isn't live on Swappa */
+const ouSwCell = d => d.status === 'hot' ? '<span class="small muted">NA</span>'
+  : d.status === 'swappa' && !d.swappa?.endedAt && (+d.swappa?.price || +d.listPrice) ? cents(+d.swappa?.price || +d.listPrice)
+  : '<span class="small muted">Not posted</span>';
 async function viewOfferup(el){
   const O = S.ou; const [all, st] = await Promise.all([Store.devices(), Store.offerupStatus().catch(() => ({}))]);
   if (!can(3)) O.store = 'mine';
@@ -7580,10 +7584,10 @@ async function viewOfferup(el){
   const syncLine = st.pending ? `<span class="pill warn">Sync requested ${ago(st.pending)} · runs within 2 hours</span>` : `<span class="small muted">${st.lastSync ? `Last checked ${ago(st.lastSync)} · ${last.listings ?? 0} listings, ${last.matched ?? 0} matched` : 'Not checked yet'}</span>`;
   let body = '';
   if (O.tab === 'needs') body = `<p class="muted small" style="margin:0">Phones in stock that are not on OfferUp yet, oldest first. Post each one from the store phone at the store price, typing its <b>Ref #</b> (shown on the right) as the <b>last line</b> of the description. Then tap <b>Posted ✓</b> here and enter the price you posted it at. The OfferUp sync adds the link by itself.</p>
-    <div class="tbl"><table><thead><tr><th>Stock #</th><th>Device</th>${O.store === 'all' ? '<th>Store</th>' : ''}<th class="r">List at</th><th>In stock</th><th></th></tr></thead><tbody>
+    <div class="tbl"><table><thead><tr><th>Stock #</th><th>Device</th>${O.store === 'all' ? '<th>Store</th>' : ''}<th class="r">List at</th><th class="r">On Swappa</th><th>In stock</th><th></th></tr></thead><tbody>
     ${needs.map(d => `<tr><td class="num">${d.stockNo}</td><td><b>${esc(d.model)}</b> <span class="muted">${esc([d.storage, d.carrier].filter(Boolean).join(' · '))}</span></td>${O.store === 'all' ? `<td>${d.store}</td>` : ''}
-      <td class="r num">${devPrice(d) ? cents(devPrice(d)) : '<span class="small muted">no price</span>'}</td><td class="small"><span class="${daysOld(d.createdAt) >= 2 ? 'pill warn' : ''}">${daysOld(d.createdAt)}d</span></td>
-      <td class="r" style="white-space:nowrap"><span class="num" style="font-weight:800;font-size:15px;margin-right:10px">Ref #${d.stockNo}</span><button class="primary" data-oupost="${d.id}" ${btn}>Posted ✓</button></td></tr>`).join('') || `<tr><td colspan="6" class="muted">Everything in stock is on OfferUp.</td></tr>`}</tbody></table></div>`;
+      <td class="r num">${devPrice(d) ? cents(devPrice(d)) : '<span class="small muted">no price</span>'}</td><td class="r num">${ouSwCell(d)}</td><td class="small"><span class="${daysOld(d.createdAt) >= 2 ? 'pill warn' : ''}">${daysOld(d.createdAt)}d</span></td>
+      <td class="r" style="white-space:nowrap"><span class="num" style="font-weight:800;font-size:15px;margin-right:10px">Ref #${d.stockNo}</span><button class="primary" data-oupost="${d.id}" ${btn}>Posted ✓</button></td></tr>`).join('') || `<tr><td colspan="7" class="muted">Everything in stock is on OfferUp.</td></tr>`}</tbody></table></div>`;
   if (O.tab === 'listed' || O.tab === 'drops') { const L = O.tab === 'drops' ? drops : listed; body = `<p class="muted small" style="margin:0">${O.tab === 'drops' ? 'Prices lowered in the POS that the sync has not changed on OfferUp yet.' : 'Phones posted on OfferUp. Tap <b>Lower price</b> to drop one: the sync changes it on OfferUp.'}</p>
     <div class="tbl"><table><thead><tr><th>Stock #</th><th>Device</th>${O.store === 'all' ? '<th>Store</th>' : ''}<th class="r">On OfferUp</th><th class="r">Cost</th><th class="r">Profit now</th><th class="r">Store price</th><th>Posted</th><th>Last price drop</th><th>Last seen</th><th></th></tr></thead><tbody>
     ${L.map(d => { const o = d.offerup, pend = +o.price < +o.postedPrice; const cost = (+d.cost || 0) + (+d.partsCost || 0), nowP = +(o.price ?? o.postedPrice) || 0, prof = nowP - cost, lastDrop = (o.drops || [])[0]; const pAt = o.postedAt || o.listedAt; return `<tr><td class="num">${d.stockNo}</td><td><b>${esc(d.model)}</b> <span class="muted">${esc([d.storage, d.carrier].filter(Boolean).join(' · '))}</span>${d.status === 'swappa' ? ' <span class="pill">also on Swappa</span>' : ''}</td>${O.store === 'all' ? `<td>${d.store}</td>` : ''}
