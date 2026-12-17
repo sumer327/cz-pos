@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937509";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937510";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -7633,6 +7633,10 @@ async function viewSwappa(el){
   const myShips = shipsAll.filter(x => inS(x.store));
   const notHot = r => !HOT_STOCK.includes((r.d.model || '').toUpperCase().trim());   // models that aren't on the hot stock list
   const shown = listed.filter(r => W.f === 'all' || (W.f === 'due' ? r.due : W.f === 'nothot' ? notHot(r) : r.days >= 14));
+  /* Dec 17 (Sam): click a column header to sort by it; click again to flip. Default = longest without a price drop. */
+  const SWK = {stock: r => r.d.stockNo, device: r => `${r.d.model} ${r.d.storage || ''}`.toLowerCase(), store: r => r.d.store, price: r => +r.x.price || 0, cost: r => r.cost, margin: r => r.margin, listed: r => r.days, drop: r => r.since};
+  if (W.sk && SWK[W.sk]) { const f = SWK[W.sk], dir = W.sd === 'asc' ? 1 : -1; shown.sort((a, b) => { const va = f(a), vb = f(b); return (va < vb ? -1 : va > vb ? 1 : 0) * dir || a.d.stockNo - b.d.stockNo; }); }
+  const swTh = (k, label, cls = '') => `<th class="${cls}" data-sws="${k}" role="button" tabindex="0" aria-sort="${W.sk === k ? (W.sd === 'asc' ? 'ascending' : 'descending') : 'none'}" style="cursor:pointer;user-select:none;white-space:nowrap" title="Sort by ${label.toLowerCase()}">${label}${W.sk === k ? (W.sd === 'asc' ? ' ▲' : ' ▼') : ' <span class="muted" style="opacity:.4">↕</span>'}</th>`;
   const cardStores = W.store === 'all' ? Object.keys(STORES) : [W.store === 'mine' ? S.store : W.store];
   const card = st => { const L = listedAll.filter(d => d.store === st).map(info);
     return `<div class="panel stack" style="gap:8px"><h3>${STORES[st]}</h3><div class="grid" style="grid-template-columns:1fr 1fr">
@@ -7646,14 +7650,14 @@ async function viewSwappa(el){
   let body = '';
   if (W.tab === 'listed') body = `
     <div class="statusbar" role="group" aria-label="Filter listings"><button data-swf="all" aria-pressed="${W.f === 'all'}">All (${listed.length})</button><button data-swf="nothot" aria-pressed="${W.f === 'nothot'}">Not hot list (${listed.filter(notHot).length})</button><button data-swf="due" aria-pressed="${W.f === 'due'}">Due for a price drop (${listed.filter(r => r.due).length})</button><button data-swf="old" aria-pressed="${W.f === 'old'}">Listed 14+ days (${listed.filter(r => r.days >= 14).length})</button></div>
-    <div class="tbl"><table><thead><tr><th>Stock #</th><th>Device</th>${W.store === 'all' ? '<th>Store</th>' : ''}<th class="r">Price</th><th class="r">Cost</th><th class="r">Est. margin</th><th>Listed</th><th>Last drop</th><th></th></tr></thead><tbody>
+    <div class="tbl"><table><thead><tr>${swTh('stock', 'Stock #')}${swTh('device', 'Device')}${W.store === 'all' ? swTh('store', 'Store') : ''}${swTh('price', 'Price', 'r')}${swTh('cost', 'Cost', 'r')}${swTh('margin', 'Est. margin', 'r')}${swTh('listed', 'Listed')}${swTh('drop', 'Last drop')}<th></th></tr></thead><tbody>
     ${shown.map(({d, x, days, last, due, cost, margin}) => `<tr><td class="num">${d.stockNo}</td><td><b>${esc(d.model)}</b> <span class="muted">${esc(d.storage)} · ${esc(d.carrier)}</span>${d.example ? ' <span class="pill">example</span>' : ''}${x.code || x.url ? ` <a href="${esc(x.url || 'https://swappa.com/listing/view/' + x.code)}" target="_blank" rel="noopener" class="small mono">${esc(x.code || 'Swappa')} ↗</a>` : ''}</td>${W.store === 'all' ? `<td>${d.store}</td>` : ''}
       <td class="r num">${cents(x.price)}</td><td class="r num">${money(cost)}</td><td class="r num" style="color:${margin < 65 ? 'var(--bad)' : 'inherit'}">${money(margin)}</td>
       <td class="small"><span class="${days >= 14 ? 'pill bad' : days >= 7 ? 'pill warn' : ''}">${days}d</span></td>
       <td class="small">${last ? `${fmtDate(last.at)} (${cents(last.from)} → ${cents(last.to)})` : '<span class="muted">never</span>'}${due ? ' <span class="pill warn">due</span>' : ''}</td>
       <td class="r" style="white-space:nowrap"><button data-swed="${d.id}" ${btn} title="Fix the listing link / code or price">Edit</button> <button data-drop="${d.id}" ${btn}>Lower price</button> <button class="primary" data-sold="${d.id}" ${btn}>Sold</button></td></tr>`).join('') || `<tr><td colspan="9" class="muted">${listed.length ? 'Nothing in this filter.' : 'Nothing listed.'}</td></tr>`}
     </tbody></table></div>
-    <p class="small muted" style="margin:0">Sorted by longest without a price drop. "Due" = 7 days with no drop. Margin in red is under $65. Margin = what we keep after the Swappa fee (3%), PayPal's fee and the shipping label, minus our cost.</p>`;
+    <p class="small muted" style="margin:0">${W.sk ? 'Tap a column name to sort; tap again to flip it.' : 'Sorted by longest without a price drop. Tap a column name to sort by it.'} "Due" = 7 days with no drop. Margin in red is under $65. Margin = what we keep after the Swappa fee (3%), PayPal's fee and the shipping label, minus our cost.</p>`;
   const skipped = skipAll.filter(d => inS(d.store));
   if (W.tab === 'skip') body = `
     <p class="muted small" style="margin:0">Devices marked as not going on Swappa (store-only, not worth listing, going to wholesale). Undo puts it back on Ready to list.</p>
@@ -7705,6 +7709,8 @@ async function viewSwappa(el){
   el.querySelectorAll('[data-swt]').forEach(b => b.onclick = () => { W.tab = b.dataset.swt; again(); });
   $('#sw-shq') && ($('#sw-shq').onchange = e => { W.shq = e.target.value; again(); });
   el.querySelectorAll('[data-swf]').forEach(b => b.onclick = () => { W.f = b.dataset.swf; again(); });
+  el.querySelectorAll('[data-sws]').forEach(th => { const go = () => { const k = th.dataset.sws; if (W.sk === k) W.sd = W.sd === 'asc' ? 'desc' : 'asc'; else { W.sk = k; W.sd = ['device', 'store', 'stock'].includes(k) ? 'asc' : 'desc'; } again(); };
+    th.onclick = go; th.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
   el.querySelectorAll('[data-swp]').forEach(b => b.onclick = () => { const d = ready.find(x => x.id === b.dataset.swp); const sg = swSuggest(d); if (!sg || sg.none || sg.isNew || sg.noSheet || sg.stale) return;
     const q = encodeURIComponent([sg.row[5], sg.row[7]].filter(Boolean).join(' '));
     const calc = L => { const v = parseFloat(L.querySelector('#sp-l').value) || 0; const pr = swProfit(v, sg.cost, d), fz = swFees(v); L.querySelector('#sp-out').innerHTML = `
