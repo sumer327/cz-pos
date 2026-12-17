@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937508";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937509";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -2009,7 +2009,8 @@ const HELP_KB = [
   'If it was listed on Swappa, take the listing down right away (the 2-hour Swappa check also ends it): otherwise it can sell twice.']},
  {t: 'Change a price on the sale', k: 'change price edit price lower price override', s: [
   'On the Register, tap the price next to the item in the **Sale** box.',
-  'Type the new price (before tax) and tap **Save**.']},
+  'Not a manager? A **manager PIN** is needed first. On an invoice, tap **🔒 Change** under the price.',
+  'Type the new price (before tax) and tap **Save**. Discounts (▾) don\'t need a PIN.']},
  {t: 'Tempered glass and lifetime replacement', k: 'tempered glass screen protector privacy glass lifetime warranty replacement 5 dollars broken glass', s: [
   'New glass: **Tempered glass** ($29.99) or **Privacy glass** ($34.99). The customer\'s phone is required.',
   'Every glass button asks for the **model**. Pick the glass that fits the phone so that glass comes out of the store\'s count. Only use **Not in inventory** if the model really isn\'t listed.',
@@ -4496,6 +4497,8 @@ async function viewRegister(el){
       const go = () => { const v = parseFloat(String(L.querySelector('#ed-a').value || '0').replace(/[$,]/g, '')) || 0; try { setLineDisc(l, v); } catch (e) { L.querySelector('#ed-e').textContent = e.message; return; } close(); viewRegister(el); };
       L.querySelector('#ed-mgr').onclick = async () => { close(); const m = await askPin(`Manager approval: change the price of ${l.desc} (sheet price ${cents(+l.orig || l.price)})`, 2); if (!m) return; l.priceOkBy = m.id; b.click(); };
       L.querySelector('#ed-go').onclick = go; L.querySelector('#ed-a').onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => L.querySelector('#ed-a').focus(), 50); });
+    /* Dec 17 (Sam): once an item is on the sale, only a manager can change its price */
+    if (!can(2) && !l.priceOkBy) return (async () => { const m = await askPin(`Manager approval: change the price of ${l.desc} (now ${cents(l.price)})`, 2); if (!m) return; l.priceOkBy = m.id; b.click(); })();
     sheet(`<div class="row" style="justify-content:space-between"><h3>Change price</h3><button data-close>Close</button></div><p class="small muted" style="margin:0">${esc(l.desc)}</p>
       <div class="field"><label class="label" for="ep-p">Price (before tax)</label><input id="ep-p" inputmode="decimal" value="${l.price}"></div><div class="err" id="ep-e" role="alert"></div><button class="primary" id="ep-go">Save</button>`, (L, close) => {
       const go = () => { const v = parseFloat(String(L.querySelector('#ep-p').value).replace(/[$,]/g, '')); if (!(v > 0)) { L.querySelector('#ep-e').textContent = 'Enter a price above $0.'; return; }
@@ -5880,10 +5883,10 @@ async function viewInvoice(el){
         <dl class="kv"><dt>Customer</dt><dd>${c ? `<a id="iv-c" style="color:var(--accent);cursor:pointer">${esc(c.name)}</a> · <span class="num">${fmtPhone(c.phone)}</span>` : '<span class="muted">Walk-in</span>'}${open && !t ? ` <button id="iv-setc" style="min-height:30px;padding:2px 10px;margin-left:6px">${c ? 'Change' : 'Add customer'}</button>` : ''}</dd>
           ${t ? `<dt>Ticket</dt><dd><a id="iv-t" style="color:var(--accent);cursor:pointer">#${t.number}</a> · ${esc(t.device || '')} · ${esc(t.subject || '')}</dd>` : ''}</dl>
         <div class="tbl"><table><thead><tr><th>Item</th><th class="r" style="width:70px">Qty</th><th class="r" style="width:110px">Price</th><th class="r" style="width:90px">Our cost</th><th style="width:80px;text-align:center">Taxable</th><th class="r" style="width:100px">Total</th>${open ? '<th style="width:44px"></th>' : ''}</tr></thead><tbody>
-        ${L.map((l, i) => { const neg = l.price < 0 || ['Discount', 'Diagnostic credit'].includes(l.cat); const dOpen = IV_OPEN.has(inv.id + ':' + i); const dn = discNote(l); const lockP = l.retail && !can(2) && !IV_UNLOCK.has(inv.id + ':' + i);
+        ${L.map((l, i) => { const neg = l.price < 0 || ['Discount', 'Diagnostic credit'].includes(l.cat); const dOpen = IV_OPEN.has(inv.id + ':' + i); const dn = discNote(l); const lockP = !neg && !can(2) && !l.priceOkBy && !IV_UNLOCK.has(inv.id + ':' + i);
           return open ? `<tr><td><input data-ld="${i}" value="${esc(l.desc)}" aria-label="Item" style="min-height:36px"><div class="small muted">${esc(l.cat || '')}${l.chargeId ? (l.ticketNo ? ' · ticket #' + l.ticketNo : ' · from the ticket') : ''}${l.glass ? ' · lifetime warranty' : ''}${l.retail ? ' · store price ' + cents(l.retail) : ''}</div>${dn ? `<div class="small" style="color:var(--ok)">${esc(dn)}</div>` : ''}</td>
             <td class="r"><input data-lq="${i}" value="${l.qty}" inputmode="numeric" aria-label="Qty" style="width:60px;min-height:36px;text-align:right" ${neg ? 'disabled' : ''}></td>
-            <td class="r">${dn ? `<div class="small muted" style="white-space:nowrap">Regular</div>` : ''}<input data-lp="${i}" value="${(+(l.orig || l.price)).toFixed(2)}" inputmode="decimal" aria-label="${dn ? 'Regular price' : 'Price'}" style="width:100px;min-height:36px;text-align:right" ${l.cat === 'Diagnostic credit' || lockP ? 'disabled' : ''} ${lockP ? 'title="Store price from the retail price sheet. Use the ▾ discount instead."' : ''}>${dn ? `<div class="small num" style="white-space:nowrap">now <b>${cents(l.price)}</b></div>` : ''}</td>
+            <td class="r">${dn ? `<div class="small muted" style="white-space:nowrap">Regular</div>` : ''}<input data-lp="${i}" value="${(+(l.orig || l.price)).toFixed(2)}" inputmode="decimal" aria-label="${dn ? 'Regular price' : 'Price'}" style="width:100px;min-height:36px;text-align:right" ${l.cat === 'Diagnostic credit' || lockP ? 'disabled' : ''} ${lockP ? 'title="Changing a price after it\'s on the invoice needs a manager PIN."' : ''}>${lockP ? `<button data-unl="${i}" title="Manager PIN to change this price" style="min-height:28px;padding:0 8px;font-size:12px;margin-top:4px;display:block;margin-left:auto">🔒 Change</button>` : ''}${dn ? `<div class="small num" style="white-space:nowrap">now <b>${cents(l.price)}</b></div>` : ''}</td>
             <td class="r small num muted" title="Our cost (set where the item comes from)">${costKnown[i] == null ? '—' : cents(costKnown[i])}</td>
             <td style="text-align:center"><input type="checkbox" data-lt="${i}" ${isTaxable(l) ? 'checked' : ''} aria-label="Taxable" style="width:22px;height:22px"></td>
             <td class="r num">${dn ? `<s class="muted small">${cents(+l.orig * l.qty)}</s><br>` : ''}${cents(lt(l))}</td><td class="r" style="white-space:nowrap">${neg ? '' : `<button data-dd="${i}" aria-label="Discount on ${esc(l.desc)}" aria-expanded="${dOpen}" title="Discount this item" style="min-height:32px;padding:2px 8px">${dOpen ? '▴' : '▾'}</button> `}<button data-lx="${i}" aria-label="Remove ${esc(l.desc)}" style="min-height:32px;padding:2px 8px">✕</button></td></tr>
@@ -5970,8 +5973,8 @@ async function viewInvoice(el){
     else l.price = v || 0; save(L); });
   // ▾ on a line: discount just that item ($ or %), like RepairShopr
   el.querySelectorAll('[data-unl]').forEach(b => b.onclick = async () => { const i = +b.dataset.unl;
-    const m = await askPin('Manager PIN to change this phone\'s price', 2); if (!m) return;
-    IV_UNLOCK.set(inv.id + ':' + i, m.id); L[i].priceOkBy = m.id; save(L); toast(`${m.name.split(' ')[0]} OK'd a price change. Change the price or use the discount.`); viewInvoice(el); });
+    const m = await askPin(`Manager approval: change the price of ${L[i].desc} (now ${cents(+(L[i].orig || L[i].price))})`, 2); if (!m) return;
+    IV_UNLOCK.set(inv.id + ':' + i, m.id); L[i].priceOkBy = m.id; save(L); toast(`${m.name.split(' ')[0]} OK'd a price change on ${L[i].desc}.`); viewInvoice(el); });
   el.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { const k = inv.id + ':' + b.dataset.dd; IV_OPEN.has(k) ? IV_OPEN.delete(k) : IV_OPEN.add(k); viewInvoice(el); });
   const lineDisc = (i, amt, pct) => { try { setLineDisc(L[i], amt, pct); } catch (e) { err(e.message); toast(e.message); return; } save(L); };
   el.querySelectorAll('[data-dda]').forEach(x => x.onchange = () => lineDisc(+x.dataset.dda, parseFloat(String(x.value).replace(/[$,]/g, '')) || 0, 0));
