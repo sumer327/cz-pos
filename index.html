@@ -4752,13 +4752,20 @@ async function viewCounts(el){
   const spotSecs = [...new Set(spotList.map(spotSec))].sort((a, b) => SPOT_G.indexOf(a.split(' · ')[0]) - SPOT_G.indexOf(b.split(' · ')[0]));
   const spotCountsToday = counts.filter(c => c.kind === 'parts' && c.store === S.store && dayKey(c.at) === dayKey(new Date()));
   const spotDone = sec => { const ids = new Set(spotList.filter(p => spotSec(p) === sec).map(p => p.id)); return spotCountsToday.some(c => (c.items || []).some(i => ids.has(i.id))); };
+  /* Dec 17 '26 (Josh, Sam OK'd): Screen count. Every screen stocked at this store, blind count by brand, saved like a parts check. */
+  const scrList = spotList.filter(p => spotGrp(p) === 'Screens');
+  const scrSecs = [...new Set(scrList.map(spotSec))];
   if (S.cnt?.spot) { parts = spotList; secOf = spotSec; }
-  const secs = S.cnt?.spot ? spotSecs : [...new Set(parts.map(secOf))];
+  else if (S.cnt?.screens) { parts = scrList; secOf = spotSec; }
+  const secs = S.cnt?.spot ? spotSecs : S.cnt?.screens ? scrSecs : [...new Set(parts.map(secOf))];
   const pCounts = counts.filter(c => c.kind === 'parts' && c.store === S.store);
   const weekAgo = Date.now() - 7 * 864e5;
   const lastFor = sec => { const ids = new Set(parts.filter(p => secOf(p) === sec).map(p => p.id)); return pCounts.find(c => (c.items || []).some(i => ids.has(i.id))); };
   const doneWeek = S.cnt?.spot ? secs.filter(spotDone) : secs.filter(x => { const l = lastFor(x); return l && new Date(l.at) > weekAgo; });
   const nextSec = secs.find(x => !doneWeek.includes(x)) || secs[0];
+  const scrLast = sec => { const ids = new Set(scrList.filter(p => spotSec(p) === sec).map(p => p.id)); return pCounts.find(c => (c.items || []).some(i => ids.has(i.id))); };
+  const scrDoneWeek = scrSecs.filter(x => { const l = scrLast(x); return l && new Date(l.at) > weekAgo; });
+  const scrNext = scrSecs.find(x => !scrDoneWeek.includes(x)) || scrSecs[0];
   if (S.cnt?.kind === 'partsDone') {
     const R = S.cnt.result, off = R.items.filter(i => i.counted !== i.expected);
     el.innerHTML = `<div class="stack"><div class="crumb"><a id="back">Counts</a><span class="muted">›</span><b>${esc(R.sec)} · ${STORES[S.store]}</b></div>
@@ -4768,14 +4775,14 @@ async function viewCounts(el){
           ${off.map(i => `<tr><td>${esc(i.name)}</td><td class="r num">${i.expected}</td><td class="r num">${i.counted}</td><td class="r num" style="color:var(--bad)">${i.counted - i.expected > 0 ? '+' : ''}${i.counted - i.expected}</td></tr>`).join('')}</tbody></table></div>` : ''}
         <div class="row">${secs.some(x => x !== R.sec && !doneWeek.includes(x)) ? `<button class="primary" id="pc-next">Count next: ${esc(nextSec)}</button>` : ''}<button id="pc-done">Done</button></div></div></div>`;
     $('#back').onclick = $('#pc-done').onclick = () => { S.cnt = null; viewCounts(el); };
-    $('#pc-next') && ($('#pc-next').onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: nextSec, spot: S.cnt.spot}; viewCounts(el); });
+    $('#pc-next') && ($('#pc-next').onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: nextSec, spot: S.cnt.spot, screens: S.cnt.screens}; viewCounts(el); });
     return;
   }
   if (S.cnt?.kind === 'parts') {
     const C = S.cnt.counted; const sec = secs.includes(S.cnt.sec) ? S.cnt.sec : nextSec; S.cnt.sec = sec;
     const list = parts.filter(p => secOf(p) === sec);
     const filled = () => list.filter(p => C[p.id] !== undefined && C[p.id] !== '').length;
-    el.innerHTML = `<div class="stack"><div class="crumb"><a id="back">Counts</a><span class="muted">›</span><b>${S.cnt.spot ? 'Inventory spot check' : 'Small parts check'} · ${STORES[S.store]}</b></div>
+    el.innerHTML = `<div class="stack"><div class="crumb"><a id="back">Counts</a><span class="muted">›</span><b>${S.cnt.spot ? 'Inventory spot check' : S.cnt.screens ? 'Screen count' : 'Small parts check'} · ${STORES[S.store]}</b></div>
       <div class="statusbar" role="group" aria-label="Section" style="flex-wrap:wrap">${secs.map(x => `<button data-sec="${esc(x)}" aria-pressed="${x === sec}">${doneWeek.includes(x) ? '✓ ' : ''}${esc(x)}</button>`).join('')}</div>
       <div class="panel stack"><h2>${esc(sec)}</h2>
         <p class="muted small" style="margin:0">Count what's on the shelf and type it in. Type 0 if there are none. The POS number shows after you save, so count, don't guess. Press Enter to jump to the next box.</p>
@@ -4796,7 +4803,7 @@ async function viewCounts(el){
       const btn = $('#pc-save'); btn.disabled = true;
       try { const row = await Store.saveCount(S.user, S.store, {kind: 'parts', items: list.map(p => ({id: p.id, name: p.name, expected: p.qty[S.store] || 0, counted: +C[p.id]}))});
         list.forEach(p => delete C[p.id]);
-        S.cnt = {kind: 'partsDone', spot: S.cnt.spot, result: {sec, items: row?.items || []}}; viewCounts(el); }
+        S.cnt = {kind: 'partsDone', spot: S.cnt.spot, screens: S.cnt.screens, result: {sec, items: row?.items || []}}; viewCounts(el); }
       catch (e) { btn.disabled = false; $('#pc-e').textContent = e.message; }
     };
     return;
@@ -4808,7 +4815,7 @@ async function viewCounts(el){
         return `<div class="stat"><span class="label">${esc(g)}</span><span class="v">${dn} / ${ss.length}</span><span class="small muted">${spotList.filter(p => spotGrp(p) === g).length} items</span>
           <button data-spot="${esc(nx || ss[0])}" class="${nx ? 'primary' : ''}" style="margin-top:6px">${nx ? 'Count ' + esc(nx.split(' · ')[1]) : '✓ Done · count again'}</button></div>`; }).join('')}</div></div>`;
   el.innerHTML = `<div class="stack">${spotPanel}
-    <div class="grid g2">
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
       <div class="panel stack"><h2>Phones · every day</h2>
         <p class="muted small" style="margin:0">The system already knows what should be here: every buy adds a phone, every sale, Swappa sale, Atlas shipment and transfer removes one. You only confirm each phone is physically here.</p>
         <div class="stat"><span class="label">Should be in ${STORES[S.store]}</span><span class="v">${onHand.length}</span><span class="small muted">${onHand.filter(d => d.status === 'repair').length} in repair stock${inTransit.length ? ` · ${inTransit.length} transfer${inTransit.length > 1 ? 's' : ''} in transit (not counted)` : ''}</span></div>
@@ -4818,6 +4825,10 @@ async function viewCounts(el){
         <p class="muted small" style="margin:0">The POS keeps the numbers: tickets, RMA, deliveries and Register sales move them, and orders come from them. Glass, lens protectors and cables are in here too. This check makes sure the shelf really matches. Count one section at a time; the whole shelf once a week.</p>
         <div class="stat"><span class="label">Sections checked this week</span><span class="v">${doneWeek.length} of ${secs.length}</span><span class="small muted">${parts.length} small parts · next up: ${esc(nextSec || '')}</span></div>
         <button id="ct-pt" class="${doneWeek.length < secs.length ? 'primary' : ''}">${doneWeek.length < secs.length ? 'Count ' + esc(nextSec) : 'Count a section again'}</button></div>
+      <div class="panel stack"><h2>Screen count</h2>
+        <p class="muted small" style="margin:0">Every screen the POS says is at ${STORES[S.store]}, listed by model. Count what's on the shelf and type it in, one brand at a time. The POS number only shows after you save, so count, don't guess. Nothing changes on the shelf: a manager reviews anything that's off.</p>
+        <div class="stat"><span class="label">Screen sections checked this week</span><span class="v">${scrDoneWeek.length} of ${scrSecs.length}</span><span class="small muted">${scrList.length} screens${scrNext ? ' · next up: ' + esc(scrNext.split(' · ')[1]) : ''}</span></div>
+        <button id="ct-sc" class="${scrDoneWeek.length < scrSecs.length ? 'primary' : ''}" ${scrSecs.length ? '' : 'disabled'}>${!scrSecs.length ? 'No screens in stock here' : scrDoneWeek.length < scrSecs.length ? 'Count ' + esc(scrNext.split(' · ')[1]) + ' screens' : 'Count screens again'}</button></div>
     </div>
     <div id="mm-box"></div>
     <div id="wo-box"></div>
@@ -4828,6 +4839,7 @@ async function viewCounts(el){
     </tbody></table></div></div></div>`;
   $('#ct-ph').onclick = () => { S.cnt = {kind: 'phones', seen: new Set(), extra: []}; viewCounts(el); };
   $('#ct-pt').onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: nextSec}; viewCounts(el); };
+  $('#ct-sc').onclick = () => { if (!scrSecs.length) return; S.cnt = {kind: 'parts', counted: {}, sec: scrNext, screens: true}; viewCounts(el); };
   el.querySelectorAll('[data-spot]').forEach(b => b.onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: b.dataset.spot, spot: true}; viewCounts(el); });
   mismatchReport($('#mm-box'), [...allParts, ...accs], counts, () => viewCounts(el));
   writeOffReport($('#wo-box'));
