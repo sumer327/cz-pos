@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797881197";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797881274";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4398,7 +4398,7 @@ const SR_MAX_AGE = 2;
 /* Dec 21 '26 (Sam): the suggestion was the sheet's sold-average column ÷ 1.03, which ran far under live listings (#50594 15 Pro 256 at $400 vs $570 store price,
    #50580 15 256 at $362 vs $449+ live, #50650 Series S at $380 vs $526+ live). Now:
    1) LIVE COMPS FIRST: swappa_comps holds the cheapest clean listings from other sellers (refreshed daily on the Mac mini), per model / storage / condition.
-      Start competitive but not cheapest: just under the 5th-cheapest listing (20+ listings), the 3rd-cheapest (6–19), the 2nd-cheapest (2–5), or the only one. A lone price under 93% of the next is ignored.
+      Start competitive but not cheapest: just under the 5th-cheapest listing (20+ listings), the 3rd-cheapest (6–19), the 2nd-cheapest (2–5), or the only one. With 3+ listings, a cheapest price under 93% of the next is ignored.
    2) No fresh live comp: the higher of the sheet's Swappa column and the store price's market (store price ÷ 1.10, the monthly reprice rule).
    3) Bigger storage never suggested under a smaller one. Mint uses Mint listings (or Good + 5%), heavy wear Good − 10%, new/sealed uses New listings.
    4) Then the price drops every 3 days (SW_DROP_DAYS) by 4% (at least $10) until it sells or hits the $65 floor. */
@@ -4436,7 +4436,7 @@ const swcGet = (row, cond) => { if (!SWCOMP || !row) return null; const sp = swS
     const r = L.find(x => x.st === sp.st); return r || null; }
   return null; };
 /* buyer-facing competitive price from live listings (prices low → high) */
-function swcPick(ps, total){ ps = (ps || []).filter(p => p > 0).sort((a, b) => a - b); let drop = 0; if (ps.length >= 2 && ps[0] < ps[1] * 0.93) { ps.shift(); drop = 1; }
+function swcPick(ps, total){ ps = (ps || []).filter(p => p > 0).sort((a, b) => a - b); let drop = 0; if (ps.length >= 3 && ps[0] < ps[1] * 0.93) { ps.shift(); drop = 1; }
   if (!ps.length) return null; const n = Math.max(ps.length, (+total || 0) - drop); const at = i => ps[Math.min(i, ps.length - 1)] - 1; return n >= 20 ? at(4) : n >= 6 ? at(2) : n >= 2 ? at(1) : at(0); }
 const srCondAdj = cond => cond === 'mint' ? 1.05 : cond === 'heavy' ? 0.9 : 1;
 /* what buyers should see for a sheet row in a condition: {buyer, src, comp} or null */
