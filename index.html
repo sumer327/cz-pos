@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797881274";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797896368";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4931,7 +4931,7 @@ async function viewCounts(el){
     el.innerHTML = `<div class="stack"><div class="crumb"><a id="back">Counts</a><span class="muted">›</span><b>${S.cnt.spot ? 'Inventory spot check' : S.cnt.screens ? 'Screen count' : 'Small parts check'} · ${STORES[S.store]}</b></div>
       <div class="statusbar" role="group" aria-label="Section" style="flex-wrap:wrap">${secs.map(x => `<button data-sec="${esc(x)}" aria-pressed="${x === sec}">${doneWeek.includes(x) ? '✓ ' : ''}${esc(x)}</button>`).join('')}</div>
       <div class="panel stack"><h2>${esc(sec)}</h2>
-        <p class="muted small" style="margin:0">Count what's on the shelf and type it in. Type 0 if there are none. The POS number shows after you save, so count, don't guess. Press Enter to jump to the next box.</p>
+        <p class="muted small" style="margin:0">Count the shelf and type the number. <b>0</b> if none. Enter jumps to the next box.</p>
         <div class="tbl"><table><thead><tr><th>Part</th><th class="r">On the shelf</th></tr></thead><tbody>
         ${list.map(p => `<tr><td>${esc(p.name)}</td><td class="r"><input data-pc="${p.id}" inputmode="numeric" value="${C[p.id] ?? ''}" style="width:90px;min-height:40px;text-align:right" aria-label="On the shelf: ${esc(p.name)}" autocomplete="off"></td></tr>`).join('')}
         </tbody></table></div>
@@ -4956,33 +4956,38 @@ async function viewCounts(el){
   }
   const inTransit = trs.filter(t => t.status === 'transit' && (t.to === S.store || t.from === S.store));
   const spotPanel = !spotToday ? '' : `<div class="panel stack" style="border:2px solid var(--acc)"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2>📋 Inventory spot check · today</h2><span class="pill ${spotSecs.every(spotDone) ? 'ok' : 'warn'}">${spotSecs.filter(spotDone).length} of ${spotSecs.length} sections done</span></div>
-      <p class="muted small" style="margin:0">Count every screen, back glass, small part (ports, batteries, flexes, cameras) and the tempered glass, adapters and cables on the shelf. One section at a time; the POS number only shows after you save, so count, don't guess. Type 0 if there are none. Nothing on the shelf changes: a manager reviews anything that's off.</p>
+      <p class="muted small" style="margin:0">Count every section below. Type 0 if none. A manager reviews anything that's off.</p>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">${SPOT_G.map(g => { const ss = spotSecs.filter(x => x.startsWith(g + ' · ')); if (!ss.length) return ''; const dn = ss.filter(spotDone).length, nx = ss.find(x => !spotDone(x));
         return `<div class="stat"><span class="label">${esc(g)}</span><span class="v">${dn} / ${ss.length}</span><span class="small muted">${spotList.filter(p => spotGrp(p) === g).length} items</span>
           <button data-spot="${esc(nx || ss[0])}" class="${nx ? 'primary' : ''}" style="margin-top:6px">${nx ? 'Count ' + esc(nx.split(' · ')[1]) : '✓ Done · count again'}</button></div>`; }).join('')}</div></div>`;
-  el.innerHTML = `<div class="stack">${spotPanel}
-    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
-      <div class="panel stack"><h2>Phones · every day</h2>
-        <p class="muted small" style="margin:0">The system already knows what should be here: every buy adds a phone, every sale, Swappa sale, Atlas shipment and transfer removes one. You only confirm each phone is physically here.</p>
-        <div class="stat"><span class="label">Should be in ${STORES[S.store]}</span><span class="v">${onHand.length}</span><span class="small muted">${onHand.filter(d => d.status === 'repair').length} in repair stock${inTransit.length ? ` · ${inTransit.length} transfer${inTransit.length > 1 ? 's' : ''} in transit (not counted)` : ''}</span></div>
-        ${phonesDone ? `<div class="banner ${phonesDone.missing.length || phonesDone.extra.length ? 'bad' : 'ok'} small">Counted today at ${fmtTime(phonesDone.at)} by ${esc(staffName(phonesDone.by))}: ${phonesDone.missing.length ? phonesDone.missing.length + ' missing' : 'all here'}${phonesDone.extra.length ? ', ' + phonesDone.extra.length + ' unexpected' : ''}.</div>` : '<div class="banner warn small">Not counted yet today.</div>'}
-        <button class="primary" id="ct-ph">${phonesDone ? 'Count again' : 'Start phone count'}</button></div>
-      <div class="panel stack"><h2>Small parts &amp; accessories check</h2>
-        <p class="muted small" style="margin:0">The POS keeps the numbers: tickets, RMA, deliveries and Register sales move them, and orders come from them. Glass, lens protectors and cables are in here too. This check makes sure the shelf really matches. Count one section at a time; the whole shelf once a week.</p>
-        <div class="stat"><span class="label">Sections checked this week</span><span class="v">${doneWeek.length} of ${secs.length}</span><span class="small muted">${parts.length} small parts · next up: ${esc(nextSec || '')}</span></div>
-        <button id="ct-pt" class="${doneWeek.length < secs.length ? 'primary' : ''}">${doneWeek.length < secs.length ? 'Count ' + esc(nextSec) : 'Count a section again'}</button></div>
-      <div class="panel stack"><h2>Screen count</h2>
-        <p class="muted small" style="margin:0">Every screen the POS says is at ${STORES[S.store]}, listed by model. Count what's on the shelf and type it in, one brand at a time. The POS number only shows after you save, so count, don't guess. Nothing changes on the shelf: a manager reviews anything that's off.</p>
-        <div class="stat"><span class="label">Screen sections checked this week</span><span class="v">${scrDoneWeek.length} of ${scrSecs.length}</span><span class="small muted">${scrList.length} screens${scrNext ? ' · next up: ' + esc(scrNext.split(' · ')[1]) : ''}</span></div>
-        <button id="ct-sc" class="${scrDoneWeek.length < scrSecs.length ? 'primary' : ''}" ${scrSecs.length ? '' : 'disabled'}>${!scrSecs.length ? 'No screens in stock here' : scrDoneWeek.length < scrSecs.length ? 'Count ' + esc(scrNext.split(' · ')[1]) + ' screens' : 'Count screens again'}</button></div>
+  /* Dec 21 '26 (Sam): simpler page. Order: Phones · Screens · Small parts. Everything on this page is this store only. */
+  const offOf = c => c.kind === 'phones' ? c.missing.length + c.extra.length : (c.items || []).filter(i => i.counted !== i.expected).length;
+  const what = c => c.kind === 'phones' ? 'Phones' : (() => { const it = (c.items || [])[0]; if (!it) return 'Parts'; const p = [...allParts, ...accs].find(x => x.id === it.id); return p ? spotSec(p).replace(' · ', ' – ') : 'Parts'; })();
+  const card = (title, line, status, tone, btnId, btnLabel, primary, disabled) => `<div class="panel stack" style="gap:10px">
+      <h2 style="margin:0">${title}</h2>
+      <p class="muted small" style="margin:0">${line}</p>
+      <div class="banner ${tone} small" style="margin:0">${status}</div>
+      <button id="${btnId}" class="${primary ? 'primary' : ''}" style="min-height:48px" ${disabled ? 'disabled' : ''}>${btnLabel}</button></div>`;
+  const phStatus = phonesDone ? `<b>Done today</b> · ${fmtTime(phonesDone.at)} by ${esc(staffName(phonesDone.by))} · ${phonesDone.missing.length || phonesDone.extra.length ? `${phonesDone.missing.length} missing${phonesDone.extra.length ? ', ' + phonesDone.extra.length + ' extra' : ''}` : 'all here'}` : `<b>Not done yet today</b> · ${onHand.length} phones should be here`;
+  const scrStatus = !scrSecs.length ? 'No screens stocked here' : `<b>${scrDoneWeek.length} of ${scrSecs.length}</b> brands counted this week${scrDoneWeek.length < scrSecs.length ? ' · next: ' + esc(scrNext.split(' · ')[1]) : ' ✓'}`;
+  const ptStatus = `<b>${doneWeek.length} of ${secs.length}</b> sections counted this week${doneWeek.length < secs.length ? ' · next: ' + esc(nextSec || '') : ' ✓'}`;
+  const hist = counts.filter(c => c.store === S.store).slice(0, 20);
+  el.innerHTML = `<div class="stack">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><h1 style="margin:0">Counts · ${STORES[S.store]}</h1><span class="muted small">${inTransit.length ? `${inTransit.length} transfer${inTransit.length > 1 ? 's' : ''} in transit (not counted)` : ''}</span></div>
+    ${spotPanel}
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+      ${card('📱 Phones · every day', 'Scan or tap every phone in the safe, repair stock and wholesale bin.', phStatus, phonesDone ? (phonesDone.missing.length || phonesDone.extra.length ? 'bad' : 'ok') : 'warn', 'ct-ph', phonesDone ? 'Count phones again' : 'Start phone count', !phonesDone)}
+      ${card('🖥️ Screen count', 'Count every screen on the shelf, one brand at a time. Type 0 if none.', scrStatus, !scrSecs.length || scrDoneWeek.length >= scrSecs.length ? 'ok' : 'warn', 'ct-sc', !scrSecs.length ? 'No screens here' : scrDoneWeek.length < scrSecs.length ? 'Count ' + esc(scrNext.split(' · ')[1]) + ' screens' : 'Count screens again', scrSecs.length && scrDoneWeek.length < scrSecs.length, !scrSecs.length)}
+      ${card('🔧 Small parts &amp; accessories', 'Batteries, ports, flexes, cameras, glass, lens protectors and cables. One section at a time, whole shelf once a week.', ptStatus, doneWeek.length >= secs.length ? 'ok' : 'warn', 'ct-pt', doneWeek.length < secs.length ? 'Count ' + esc(nextSec) : 'Count a section again', doneWeek.length < secs.length)}
     </div>
     <div id="mm-box"></div>
     <div id="wo-box"></div>
-    <div class="panel stack"><h3>Count history</h3><div class="tbl"><table><thead><tr><th>When</th><th>Store</th><th>What</th><th>Result</th><th>By</th></tr></thead><tbody>
-    ${counts.filter(c => can(3) || c.store === S.store).slice(0, 30).map(c => { const off = c.kind === 'phones' ? c.missing.length + c.extra.length : c.items.filter(i => i.counted !== i.expected).length;
-      return `<tr><td class="small">${fmtDate(c.at)} ${fmtTime(c.at)}</td><td>${c.store}</td><td>${c.kind === 'phones' ? 'Phones' : 'Parts'}</td>
-      <td class="small">${off ? `<span class="pill bad">${off} off</span> ${esc(c.kind === 'phones' ? [...c.missing, ...c.extra.map(x => 'unexpected #' + x)].join(', ') : c.items.filter(i => i.counted !== i.expected).map(i => `${i.name} ${i.expected}→${i.counted}`).join(', '))}` : '<span class="pill ok">Matched</span>'}</td><td class="small">${esc(staffName(c.by))}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No counts yet.</td></tr>'}
-    </tbody></table></div></div></div>`;
+    <details class="panel"><summary style="cursor:pointer;font-weight:600">Count history · ${STORES[S.store]} (last ${hist.length})</summary>
+      <div class="tbl" style="margin-top:8px"><table><thead><tr><th>When</th><th>What</th><th>Result</th><th>By</th></tr></thead><tbody>
+      ${hist.map(c => { const off = offOf(c), offList = c.kind === 'phones' ? [...c.missing, ...c.extra.map(x => 'extra #' + x)] : (c.items || []).filter(i => i.counted !== i.expected).map(i => `${i.name} (${i.counted - i.expected > 0 ? '+' : ''}${i.counted - i.expected})`);
+        return `<tr><td class="small">${fmtDate(c.at)} ${fmtTime(c.at)}</td><td class="small">${esc(what(c))}</td>
+        <td class="small">${off ? `<span class="pill bad">${off} off</span> <span class="muted">${esc(offList.slice(0, 3).join(', '))}${offList.length > 3 ? ` +${offList.length - 3} more` : ''}</span>` : '<span class="pill ok">Matched</span>'}</td><td class="small">${esc(staffName(c.by))}</td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">No counts yet.</td></tr>'}
+      </tbody></table></div></details></div>`;
   $('#ct-ph').onclick = () => { S.cnt = {kind: 'phones', seen: new Set(), extra: []}; viewCounts(el); };
   $('#ct-pt').onclick = () => { S.cnt = {kind: 'parts', counted: {}, sec: nextSec}; viewCounts(el); };
   $('#ct-sc').onclick = () => { if (!scrSecs.length) return; S.cnt = {kind: 'parts', counted: {}, sec: scrNext, screens: true}; viewCounts(el); };
@@ -4994,11 +4999,11 @@ async function viewCounts(el){
 const WO_ACTIONS = ['Accessory write-off', 'Part damaged', 'Part count', 'Accessory count'];
 async function writeOffReport(box){
   if (!box || !can(2)) return;
-  const stores = can(3) ? Object.keys(STORES) : [S.store];
+  const stores = [S.store];   /* Dec 21 '26 (Sam): this store only */
   const rows = (await Store.writeOffs(stores).catch(() => [])).filter(a => a.action !== 'Part count' || /damaged|missing|broke|defective|recount|\-\d/i.test(a.detail || ''));
   const cost = rows.reduce((t, a) => t + (+((String(a.detail || '').match(/\$([\d.]+) at cost/) || [])[1] || 0)), 0);
   box.innerHTML = `<div class="panel stack"><div class="row" style="justify-content:space-between"><h3>Write-offs &amp; corrections · last 14 days${rows.length ? ` (${rows.length})` : ''}</h3>${cost ? `<span class="pill warn">${cents(cost)} accessories at cost</span>` : ''}</div>
-    ${rows.length ? `<p class="muted small" style="margin:0">Broken or defective accessories, damaged parts and count changes. Look for the same person or the same item coming up again and again.</p>
+    ${rows.length ? `<p class="muted small" style="margin:0">Watch for the same person or item coming up again.</p>
     <div class="tbl"><table><thead><tr><th>When</th>${stores.length > 1 ? '<th>Store</th>' : ''}<th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>
     ${rows.slice(0, 80).map(a => `<tr><td class="small">${fmtDate(a.at)} ${fmtTime(a.at)}</td>${stores.length > 1 ? `<td>${a.store}</td>` : ''}<td class="small">${esc(staffName(a.who))}</td><td class="small">${esc(a.action)}</td><td class="small">${esc(a.detail || '')}</td></tr>`).join('')}</tbody></table></div>`
     : '<div class="banner ok small">Nothing written off in the last 14 days.</div>'}</div>`;
@@ -5006,7 +5011,7 @@ async function writeOffReport(box){
 /* parts whose last shelf count didn't match the POS and haven't been fixed. Managers decide: set the POS to the shelf, or leave it. */
 async function mismatchReport(box, parts, counts, again){
   if (!box) return;
-  const stores = can(3) ? Object.keys(STORES) : [S.store], since = Date.now() - 30 * 864e5;
+  const stores = [S.store], since = Date.now() - 30 * 864e5;   /* Dec 21 '26 (Sam): this store only */
   const uses = await Store.partUses(stores).catch(() => []);
   const rows = [];
   stores.forEach(st => {
@@ -5019,7 +5024,7 @@ async function mismatchReport(box, parts, counts, again){
   });
   const cost = rows.reduce((a, r) => a + Math.max(0, r.now - r.i.counted) * (+r.p.cost || 0), 0);
   box.innerHTML = `<div class="panel stack"><div class="row" style="justify-content:space-between"><h3>Doesn't match the POS${rows.length ? ` (${rows.length})` : ''}</h3>${rows.length && cost ? `<span class="pill bad">${cents(cost)} short at cost</span>` : ''}</div>
-    ${rows.length ? `<p class="muted small" style="margin:0">From the last 30 days of shelf checks. Short usually means a part was used without adding it to a ticket. Extra usually means a Sentrix delivery wasn't received in the POS. ${can(2) ? 'Look into it, then set the POS to the shelf or leave it for the next count.' : 'A manager will look into these.'}</p>
+    ${rows.length ? `<p class="muted small" style="margin:0"><b>Short</b> = used without being added to a ticket. <b>Extra</b> = a delivery not received in the POS, or the wrong part picked. ${can(2) ? 'Check it, then tap “Set POS”.' : 'A manager will check these.'}</p>
     <div class="tbl"><table><thead><tr>${stores.length > 1 ? '<th>Store</th>' : ''}<th>Part</th><th class="r">POS</th><th class="r">Shelf</th><th class="r">Off</th><th>Last used</th><th>Counted</th><th></th></tr></thead><tbody>
     ${rows.map((r, k) => { const d = r.i.counted - r.now; return `<tr>${stores.length > 1 ? `<td>${STORES[r.st]}</td>` : ''}<td>${esc(r.p.name)}</td><td class="r num">${r.now}</td><td class="r num">${r.i.counted}</td>
       <td class="r num" style="color:var(--bad)">${d > 0 ? '+' : ''}${d}</td><td class="small">${r.u ? `${esc(staffName(r.u.who))} · ${esc((String(r.u.detail).match(/^#\d+/) || [''])[0])} · ${ago(r.u.at)}` : '<span class="muted">not in 30 days</span>'}</td>
