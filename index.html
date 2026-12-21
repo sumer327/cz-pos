@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797880082";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797881197";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4398,18 +4398,46 @@ const SR_MAX_AGE = 2;
 /* Dec 21 '26 (Sam): the suggestion was the sheet's sold-average column ÷ 1.03, which ran far under live listings (#50594 15 Pro 256 at $400 vs $570 store price,
    #50580 15 256 at $362 vs $449+ live, #50650 Series S at $380 vs $526+ live). Now:
    1) LIVE COMPS FIRST: swappa_comps holds the cheapest clean listings from other sellers (refreshed daily on the Mac mini), per model / storage / condition.
-      Start competitive but not cheapest: just under the 3rd-cheapest listing (6+ listings), the 2nd-cheapest (2–5), or the only one. A lone price under 93% of the next is ignored.
+      Start competitive but not cheapest: just under the 5th-cheapest listing (20+ listings), the 3rd-cheapest (6–19), the 2nd-cheapest (2–5), or the only one. A lone price under 93% of the next is ignored.
    2) No fresh live comp: the higher of the sheet's Swappa column and the store price's market (store price ÷ 1.10, the monthly reprice rule).
    3) Bigger storage never suggested under a smaller one. Mint uses Mint listings (or Good + 5%), heavy wear Good − 10%, new/sealed uses New listings.
    4) Then the price drops every 3 days (SW_DROP_DAYS) by 4% (at least $10) until it sells or hits the $65 floor. */
 let SWCOMP = null, SWCOMP_AT = null;
 const SWC_MAX_DAYS = 3, SW_DROP_DAYS = 3;
-function swcLoad(rows){ SWCOMP = new Map(); (rows || []).forEach(r => SWCOMP.set(r.key, r)); SWCOMP_AT = (rows || []).reduce((m, r) => !m || r.fetched_at > m ? r.fetched_at : m, null); }
+const SWS_IPH = {"IPHONE X": "apple-iphone-x", "IPHONE XS": "apple-iphone-xs", "IPHONE XR": "apple-iphone-xr", "IPHONE XS MAX": "apple-iphone-xs-max", "IPHONE SE 1ST GEN 2016": "apple-iphone-se", "IPHONE SE 2ND GEN 2020": "apple-iphone-se-2nd-gen", "IPHONE SE 3RD GEN 2022": "apple-iphone-se-3rd-gen-2022", "IPHONE 16E": "apple-iphone-16e", "IPHONE 17E": "apple-iphone-17e", "IPHONE 17 AIR": "apple-iphone-air", "IPHONE DUO": "apple-iphone-duo"};
+const SWS_IPAD = {"IPAD 6TH GEN": "apple-ipad-6th-gen", "IPAD 7TH GEN": "apple-ipad-7th-gen", "IPAD 8TH GEN": "apple-ipad-8th-gen", "IPAD 9TH GEN": "apple-ipad-9th-gen", "IPAD 10TH GEN": "apple-ipad-10th-gen", "IPAD 11TH GEN A16 2025": "apple-ipad-11th-gen", "IPAD AIR 3": "apple-ipad-air-3", "IPAD AIR 4": "apple-ipad-air-4th-gen", "IPAD AIR 5": "apple-ipad-air-5th-gen", "IPAD AIR 11 M2 2024": "apple-ipad-air-11-2024", "IPAD AIR 13 M2 2024": "apple-ipad-air-13-2024", "IPAD AIR 11 M3 2025": "apple-ipad-air-11-m3-2025", "IPAD AIR 13 M3 2025": "apple-ipad-air-13-m3-2025", "IPAD AIR 11 M4 2026": "apple-ipad-air-11-m4-2026", "IPAD AIR 13 M4 2026": "apple-ipad-air-13-m4-2026", "IPAD PRO 9.7": "apple-ipad-pro-97", "IPAD PRO 10.5": "apple-ipad-pro-105", "IPAD PRO 11\" 1ST GEN": "apple-ipad-pro-11-2018", "IPAD PRO 11\" 2ND GEN": "apple-ipad-pro-11-2nd-gen-2020", "IPAD PRO 11\" 3RD GEN": "apple-ipad-pro-11-3rd-gen-2021", "IPAD PRO 11\" 4TH GEN": "apple-ipad-pro-11-4th-gen-2022", "IPAD PRO 11\" M4 2024": "apple-ipad-pro-11-2024", "IPAD PRO 11\" M5 2025": "apple-ipad-pro-11-m5-2025", "IPAD PRO 12.9 1ST GEN": "apple-ipad-pro-129-1st-gen-2015", "IPAD PRO 12.9 2ND GEN": "apple-ipad-pro-129", "IPAD PRO 12.9 3RD GEN": "apple-ipad-pro-129-3rd-gen-2018", "IPAD PRO 12.9 4TH GEN": "apple-ipad-pro-129-4th-gen-2020", "IPAD PRO 12.9 5TH GEN": "apple-ipad-pro-129-5th-gen-2021", "IPAD PRO 12.9 6TH GEN": "apple-ipad-pro-129-6th-gen-2022", "IPAD PRO 13\" M4 2024": "apple-ipad-pro-13-2024", "IPAD PRO 13\" M5 2025": "apple-ipad-pro-13-m5-2025", "IPAD MINI 3RD GEN": "apple-ipad-mini-3", "IPAD MINI 4TH GEN": "apple-ipad-mini-4", "IPAD MINI 5TH GEN": "apple-ipad-mini-5", "IPAD MINI 6TH GEN": "apple-ipad-mini-6", "IPAD MINI 7TH GEN": "apple-ipad-mini-7"};
+const SWS_CON = {"PLAYSTATION 5|DISC": "playstation-5", "PLAYSTATION 5|DIGITAL": null, "PLAYSTATION 5 SLIM|DIGITAL": "playstation-5-slim-digital-edition", "PLAYSTATION 5 SLIM|DISC": "playstation-5-slim-standard-edition", "PLAYSTATION 5 PRO|STANDARD": "playstation-5-pro-2024", "PLAYSTATION PORTAL|REMOTE PLAYER": "playstation-portal-remote-player", "XBOX SERIES S|DIGITAL": "xbox-series-s-2020", "XBOX SERIES X|DISC": "xbox-series-x-2020", "NINTENDO SWITCH LITE|-": "nintendo-switch-lite", "NINTENDO SWITCH|V2": "nintendo-switch", "NINTENDO SWITCH OLED|-": "nintendo-switch-oled", "NINTENDO SWITCH 2|-": "nintendo-switch-2", "STEAM DECK LCD|LCD": "steam-deck", "STEAM DECK OLED|OLED": "steam-deck-oled", "ASUS ROG ALLY|Z1 / Z1 EXTREME": "asus-rog-ally-7", "ASUS ROG ALLY X|-": "asus-rog-ally-x", "ASUS ROG XBOX ALLY|-": "asus-rog-xbox-ally", "ASUS ROG XBOX ALLY X|-": "asus-rog-xbox-ally-x", "META QUEST 3S|-": "meta-quest-3s", "META QUEST 3|-": "meta-quest-3", "LENOVO LEGION GO|Z1 EXTREME": "lenovo-legion-go", "LENOVO LEGION GO S|-": "lenovo-legion-go-s", "LENOVO LEGION GO (GEN 2)|Z2 EXTREME": "lenovo-legion-go-gen-2", "STEAM MACHINE|AMD ZEN 4": "steam-machine", "MSI CLAW 8 AI+|CORE ULTRA 7": "msi-claw-8-ai-plus"};
+/* sheet row → Swappa slug candidates + carrier filter + storage (a JS copy of pricing/monthly-reprice/slugs.py) */
+const swsNorm = x => String(x || '').trim().toUpperCase().replace(/\s+/g, ' ');
+function swSlugs(row){ const fam = row[0], m = swsNorm(row[5]), car = swsNorm(row[6]), st = swsNorm(row[7]).replace(/\s/g, ''); const sto = /^\d+(GB|TB)$/.test(st) ? st : '';
+  if (fam === 'phone') { if (row[2] !== 'U') return null; let c;
+    if (m.startsWith('IPHONE')) c = [SWS_IPH[m] || 'apple-iphone-' + m.replace('IPHONE ', '').toLowerCase().replace(/ /g, '-')];
+    else if (m.startsWith('GALAXY')) { const g = m.replace('GALAXY ', ''); if (g === 'Z TRIFOLD') c = ['galaxy-z-trifold', 'samsung-galaxy-z-trifold']; else {
+      let x = g.toLowerCase().replace(/ plus/g, '-plus').replace(/ ultra/g, '-ultra').replace(/ fe/g, '-fe').replace(/ edge/g, '-edge').replace(/ 5g/g, '-5g').replace(/^z (fold|flip) (\d+)/, 'z-$1$2').replace(/ /g, '-');
+      const b = 'samsung-galaxy-' + x; c = b.endsWith('5g') ? [b] : [b, b + '-5g']; if (/^samsung-galaxy-(s21|s20-fe|note-20|z-fold3|z-fold4|z-flip3|z-flip4)/.test(b)) c = [b + '-5g', b]; } }
+    else if (m.startsWith('PIXEL')) c = ['google-' + m.toLowerCase().replace(/ /g, '-')];
+    return c ? {c, car: 'unlocked', st: sto} : null; }
+  if (fam === 'ipad') { const sl = SWS_IPAD[m]; return sl ? {c: [sl], car: row[2] === 'C' ? 'unlocked' : 'wifi', st: sto} : null; }
+  if (fam === 'watch') { const mm = st.toLowerCase(); let c;
+    if (m === 'APPLE WATCH ULTRA') c = ['apple-watch-ultra', 'apple-watch-ultra-49mm'];
+    else if (/^APPLE WATCH ULTRA (\d+)/.test(m)) { const n = m.match(/^APPLE WATCH ULTRA (\d+)/)[1]; c = [`apple-watch-ultra-${n}-49mm`, `apple-watch-ultra-${n}`]; }
+    else if (m === 'APPLE WATCH SE 1ST GEN') c = ['apple-watch-se-' + mm];
+    else if (/^APPLE WATCH SE (\w+) GEN/.test(m)) c = [`apple-watch-se-${m.match(/^APPLE WATCH SE (\w+) GEN/)[1].toLowerCase()}-gen-${mm}`];
+    else if (/^APPLE WATCH SERIES (\d+)/.test(m)) c = [`apple-watch-series-${m.match(/^APPLE WATCH SERIES (\d+)/)[1]}-${mm}`];
+    return c ? {c, car: '', st: '', merge: true} : null; }
+  if (fam === 'other') { const sl = SWS_CON[m + '|' + car]; return sl ? {c: [sl], car: '', st: sto, merge: !sto} : null; }
+  return null; }
+function swcLoad(rows){ SWCOMP = new Map(); (rows || []).forEach(r => { const [slug, car, st, c] = r.key.split('|'), k = [slug, car, c[0]].join('|'); if (!SWCOMP.has(k)) SWCOMP.set(k, []); SWCOMP.get(k).push({...r, st}); });
+  SWCOMP_AT = (rows || []).reduce((m, r) => !m || r.fetched_at > m ? r.fetched_at : m, null); }
 const swcFresh = c => c && (Date.now() - new Date(c.fetched_at).getTime()) / 864e5 <= SWC_MAX_DAYS;
-const swcGet = (row, cond) => { if (!SWCOMP || !row) return null; const c = SWCOMP.get([row[1], row[2], row[3], cond].join('|')); return swcFresh(c) ? c : null; };
+const swcGet = (row, cond) => { if (!SWCOMP || !row) return null; const sp = swSlugs(row); if (!sp) return null;
+  for (const slug of sp.c) { const L = (SWCOMP.get([slug, sp.car, cond[0]].join('|')) || []).filter(swcFresh); if (!L.length) continue;
+    if (sp.merge) { const ps = L.flatMap(r => r.prices).sort((a, b) => a - b); return {n: L.reduce((a, r) => a + r.n, 0), prices: ps, fetched_at: L[0].fetched_at}; }
+    const r = L.find(x => x.st === sp.st); return r || null; }
+  return null; };
 /* buyer-facing competitive price from live listings (prices low → high) */
-function swcPick(ps){ ps = (ps || []).filter(p => p > 0).sort((a, b) => a - b); if (ps.length >= 2 && ps[0] < ps[1] * 0.93) ps.shift();
-  const n = ps.length; if (!n) return null; return n >= 6 ? ps[2] - 1 : n >= 2 ? ps[1] - 1 : ps[0] - 1; }
+function swcPick(ps, total){ ps = (ps || []).filter(p => p > 0).sort((a, b) => a - b); let drop = 0; if (ps.length >= 2 && ps[0] < ps[1] * 0.93) { ps.shift(); drop = 1; }
+  if (!ps.length) return null; const n = Math.max(ps.length, (+total || 0) - drop); const at = i => ps[Math.min(i, ps.length - 1)] - 1; return n >= 20 ? at(4) : n >= 6 ? at(2) : n >= 2 ? at(1) : at(0); }
 const srCondAdj = cond => cond === 'mint' ? 1.05 : cond === 'heavy' ? 0.9 : 1;
 /* what buyers should see for a sheet row in a condition: {buyer, src, comp} or null */
 function swBuyerFor(row, cond){
@@ -4418,8 +4446,8 @@ function swBuyerFor(row, cond){
   let r = row, scale = 1;
   if (fam === 'phone' && row[2] !== 'U') { const u = (SR.by.get(row[1]) || []).find(x => x[2] === 'U' && x[3] === row[3]); if (u) { r = u; scale = u[4] > 0 ? Math.min(1, row[4] / u[4]) : 1; } }
   if (isNewC) { const c = swcGet(r, 'new'); return c && c.n ? {buyer: Math.round((c.prices[0] - 1) * scale), src: 'new', comp: c} : null; }
-  if (cond === 'mint') { const c = swcGet(r, 'mint'); const b = c && c.n >= 2 ? swcPick(c.prices) : null; if (b) return {buyer: Math.round(b * scale), src: 'mint', comp: c}; }
-  const g = swcGet(r, 'good'), gb = g ? swcPick(g.prices) : null;
+  if (cond === 'mint') { const c = swcGet(r, 'mint'); const b = c && c.n >= 2 ? swcPick(c.prices, c.n) : null; if (b) return {buyer: Math.round(b * scale), src: 'mint', comp: c}; }
+  const g = swcGet(r, 'good'), gb = g ? swcPick(g.prices, g.n) : null;
   if (gb) return {buyer: Math.round(gb * scale * srCondAdj(cond)), src: 'live', comp: g};
   /* no live comp: sheet Swappa column vs the store price's market */
   const hot = fam === 'phone' && HOT_STOCK.includes(String(row[5] || '').toUpperCase().replace(/\s+/g, ' ').trim());
@@ -7869,7 +7897,7 @@ async function viewSwappa(el){
       <div class="small muted">Target: ${money(swTarget(v))}${v < 250 ? ' (sale under $250)' : ''}. ${pr >= swTarget(v) ? 'Good to list.' : pr >= 50 ? 'Under target. OK on a phone we have held a while, otherwise ask a manager.' : 'Too thin. Ask a manager: sell in store or wholesale instead?'}</div>`; };
     sheet(`<div class="row" style="justify-content:space-between"><h3>Swappa price · #${d.stockNo}</h3><button data-close>Close</button></div>
       <p class="muted small" style="margin:0">${esc(d.model)} ${esc(d.storage || '')} · ${esc(d.carrier || '')}</p>
-      <div class="banner acc small" style="margin:0">Suggested <b>${money(sg.list)}</b> (buyers see about ${money(sg.buyer)}), priced just under ${sg.comp && sg.comp.n >= 6 ? 'the 3rd-cheapest' : sg.comp && sg.comp.n >= 2 ? 'the 2nd-cheapest' : 'the cheapest'} comparable listing, from ${swSrcText(sg)}${sg.laddered ? `. Raised so it isn't under the ${esc(sg.laddered)} price` : ''}. If it hasn't sold in ${SW_DROP_DAYS} days, drop it 4% (at least $10), every ${SW_DROP_DAYS} days, down to ${money(sg.floor)}.</div>
+      <div class="banner acc small" style="margin:0">Suggested <b>${money(sg.list)}</b> (buyers see about ${money(sg.buyer)}), priced just under ${sg.comp && sg.comp.n >= 20 ? 'the 5th-cheapest' : sg.comp && sg.comp.n >= 6 ? 'the 3rd-cheapest' : sg.comp && sg.comp.n >= 2 ? 'the 2nd-cheapest' : 'the cheapest'} comparable listing, from ${swSrcText(sg)}${sg.laddered ? `. Raised so it isn't under the ${esc(sg.laddered)} price` : ''}. If it hasn't sold in ${SW_DROP_DAYS} days, drop it 4% (at least $10), every ${SW_DROP_DAYS} days, down to ${money(sg.floor)}.</div>
       <div class="field"><label class="label" for="sp-l">Try a price</label><input id="sp-l" inputmode="decimal" value="${sg.list}"></div>
       <div class="stack" style="gap:4px" id="sp-out"></div>
       <a href="https://swappa.com/search?q=${q}" target="_blank" rel="noopener" class="small">Check live listings on Swappa ↗</a>`,
