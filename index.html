@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937513";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937514";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4485,6 +4485,28 @@ const devRowHTML = (d, attr) => `<tr class="click" ${attr}="${d.id}"><td><b>#${d
   <div class="small num">IMEI ${esc(d.imei || '—')}</div></td>
   <td class="r small num" style="white-space:nowrap">Cost ${cents(devCost(d))}</td>
   <td class="r num" style="white-space:nowrap">${devPrice(d) ? `<b>${cents(devPrice(d))}</b>${retailPrice(d) ? '<div class="small muted">store price</div>' : d.status === 'swappa' ? '<div class="small muted">Swappa price</div>' : ''}` : (srMissing(d) ? `<span class="small" style="color:var(--warn)">add ${srMissing(d)}</span>` : '<span class="muted small">set price</span>')}</td></tr>`;
+/* Dec 21 '26 (Sam): device search that "just works". Words can come in any order ("2026 macbook" finds "MacBook Air 15" M5 (2026)"),
+   don't need punctuation or spacing ("14pm", "s24u", "15 pro max 256"), know the common nicknames (mac, ps5, samsung, pm, ultra),
+   and short numbers only match whole words so "15" doesn't pull every IMEI with a 15 in it. Every word typed has to match something. */
+const SRCH_ALIAS = [[/\bmacbook\b/, ' mac laptop'], [/\bimac\b/, ' mac desktop computer'], [/\bmac ?mini\b/, ' mac desktop'], [/\bipad\b/, ' tablet apple'], [/\biphone\b/, ' apple phone'],
+  [/\bgalaxy\b/, ' samsung'], [/\bsamsung\b/, ' galaxy'], [/\bplaystation\b/, ' ps sony console'], [/\bxbox\b/, ' microsoft console'], [/\bswitch\b/, ' nintendo console'], [/\bpixel\b/, ' google'],
+  [/\bwatch\b/, ' smartwatch'], [/\bsteam deck\b/, ' valve console'], [/\bquest\b/, ' meta vr'], [/\bairpods\b/, ' headphones earbuds'], [/\bsurface\b/, ' microsoft laptop']];
+const srchNorm = x => String(x || '').toLowerCase().replace(/[“”"'’`(),.:;!?]/g, ' ').replace(/\+/g, ' plus ').replace(/(\d)\s*(gb|tb)\b/g, '$1$2').replace(/\s+/g, ' ').trim();
+const SRCH_Q = [[/\bpm\b|\bpromax\b/g, 'pro max'], [/\b(\d{1,2})pm\b/g, '$1 pro max'], [/\b(\d{1,2})pro\b/g, '$1 pro'], [/\bs(\d{2})u\b/g, 's$1 ultra'], [/\bps(\d)\b/g, 'playstation $1'],
+  [/\biphone(\d)/g, 'iphone $1'], [/\bip(\d)/g, 'iphone $1'], [/\bunl\b|\bunlock(ed)?\b/g, 'unlocked'], [/\batt\b/g, 'at&t'], [/\bmbp\b/g, 'macbook pro'], [/\bmba\b/g, 'macbook air'], [/\btmo\b/g, 't-mobile'], [/\bvzw?\b/g, 'verizon']];
+function srchHay(parts){ let h = ' ' + srchNorm(parts.filter(Boolean).join(' ')) + ' '; for (const [rx, add] of SRCH_ALIAS) if (rx.test(h)) h += add; return h + ' '; }
+function smartMatch(hay, q, ids = []){
+  let qn = srchNorm(q).replace(/^#/, ''); if (!qn) return true; for (const [rx, to] of SRCH_Q) qn = qn.replace(rx, to);
+  const words = hay.split(/[^a-z0-9&]+/).filter(Boolean), compact = hay.replace(/[^a-z0-9]/g, ''), idz = ids.map(x => String(x || '').toLowerCase()).filter(Boolean);
+  return qn.split(' ').filter(Boolean).every(w => {
+    const ws = w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w;   /* "macbooks" → "macbook" */
+    if (/^\d+$/.test(w)) { if (w.length >= 4 && idz.some(x => x.includes(w))) return true;
+      return words.some(x => x === w || x.replace(/(gb|tb|mm|in|inch)$/, '') === w || (w.length >= 4 && x.includes(w))); }
+    return hay.includes(' ' + ws) || hay.includes(ws) && ws.length >= 3 || compact.includes(ws.replace(/[^a-z0-9]/g, '')) && ws.length >= 3 || idz.some(x => x.includes(w) && w.length >= 4);
+  });
+}
+const devHay = d => srchHay([d.model, d.storage, d.carrier, d.color, d.cond, d.status, STORES?.[d.store], d.store, d.notes && d.notes.slice(0, 120)]);
+const devSmart = (d, q) => smartMatch(devHay(d), q, [d.stockNo, d.imei, d.swappa?.code, d.bbId]);
 function devMatch(d, q){
   q = q.toLowerCase().replace(/^#/, '').trim(); if (!q) return false;
   const imei = (d.imei || '').toLowerCase(), bb = (d.bbId || '').toLowerCase();
@@ -4493,7 +4515,7 @@ function devMatch(d, q){
   const toks = `${d.model || ''} ${d.storage || ''} ${d.carrier || ''} ${d.color || ''}`.toLowerCase().split(/[\s\-\/(),]+/).filter(Boolean);
   return q.split(/\s+/).every(w => /^\d+$/.test(w)
     ? toks.some(t => t.replace(/(gb|tb)$/, '') === w) || (w.length === 4 && imei.endsWith(w)) || (w.length >= 5 && (imei.includes(w) || String(d.stockNo).includes(w)))
-    : toks.some(t => t.startsWith(w)) || (w.length >= 5 && (imei.includes(w) || bb.includes(w))));
+    : toks.some(t => t.startsWith(w)) || (w.length >= 5 && (imei.includes(w) || bb.includes(w)))) || devSmart(d, q);
 }
 async function viewRegister(el){
   const set = await Store.settings();
@@ -6932,7 +6954,7 @@ async function viewBbLog(el){
   const since = per === 'week' ? Date.now() - 7 * 86400000 : per === 'month' ? Date.now() - 31 * 86400000 : 0;
   const q = (S.bblQ || '').trim().toLowerCase(), qd = q.replace(/\D/g, '');
   const rows = bbs.map(b => ({b, d: dv[b.deviceId] || null, s: b.seller || {}})).filter(({b, d, s}) => new Date(b.at) >= since && bblMatch(stF, d) && (!q ||
-    String(b.bbId || (b.store + b.receiptNo)).toLowerCase().includes(q) || (d && (String(d.stockNo) === qd || (qd.length >= 4 && String(d.imei || '').includes(qd)) || (d.model || '').toLowerCase().includes(q))) ||
+    String(b.bbId || (b.store + b.receiptNo)).toLowerCase().includes(q) || (d && (String(d.stockNo) === qd || (qd.length >= 4 && String(d.imei || '').includes(qd)) || (d.model || '').toLowerCase().includes(q) || devSmart(d, q))) ||
     [s.firstName, s.lastName].join(' ').toLowerCase().includes(q) || (qd.length >= 4 && String(s.phone || b.phone || '').includes(qd))));
   const paid = rows.reduce((a, r) => a + (+r.b.paid || 0), 0);
   const PG = 20, pages = Math.max(1, Math.ceil(rows.length / PG)), pg = Math.min(Math.max(1, S.bblPg || 1), pages); S.bblPg = pg;   /* Dec 11 (Sam): 20 buys per page */
@@ -8101,7 +8123,7 @@ async function viewInventory(el){
   const stF = DEV_STATUS.find(x => x[0] === F.status)[2], catF = DEV_CATS.find(x => x[0] === F.cat)[2];
   let rows = here.filter(d => stF(d) && catF(d));
   const q = F.q.trim().toLowerCase();
-  if (q) rows = rows.filter(d => (d.stockNo + ' ' + d.model + ' ' + (d.storage || '') + ' ' + (d.carrier || '') + ' ' + (d.imei || '') + ' ' + (d.swappa?.code || '')).toLowerCase().includes(q));
+  if (q) rows = rows.filter(d => devSmart(d, q));
   rows.sort((a, b) => safeRank(a) - safeRank(b) || safeModel(a).localeCompare(safeModel(b), undefined, {numeric: true}) || gbOrder(a) - gbOrder(b) || (a.stockNo || 0) - (b.stockNo || 0));
   // click a column header to sort by it (click again to flip)
   const calc = d => { const sold = ['sold', 'atlas'].includes(d.status) && d.soldPrice; const ret = retailPrice(d) || d.listPrice || null; const swp = d.swappa?.price && d.status !== 'sold' ? +d.swappa.price : d.status === 'sold' && d.channel === 'Swappa' ? null : d.swappa?.price ? +d.swappa.price : null; const profit = sold ? d.soldPrice - d.cost : ret && +d.cost ? ret - d.cost : null; return {sold, ret, swp, profit, price: sold ? +d.soldPrice : ret}; };
@@ -8118,7 +8140,7 @@ async function viewInventory(el){
     <div class="panel stack">
       <div class="row" style="justify-content:space-between"><h2>Devices</h2><span class="muted small">${rows.length} shown · ${money(atCost)} at cost</span></div>
       <div class="grid g3">
-        <div class="field"><label class="label" for="iv-q">Search</label><input id="iv-q" value="${esc(F.q)}" placeholder="Model or IMEI" autocomplete="off"></div>
+        <div class="field"><label class="label" for="iv-q">Search</label><input id="iv-q" value="${esc(F.q)}" placeholder="Try: 2026 macbook · 14pm 256 · s24u · #50580 · IMEI" autocomplete="off"></div>
         ${`<div class="field"><label class="label" for="iv-st">Store</label><select id="iv-st"><option value="mine">This store (${S.store})</option><option value="all">All stores</option>${Object.entries(STORES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>`}
       </div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${DEV_CATS.map(([k, l, f]) => { const n = catCount(f); return n || ['all', 'iphone-unl', 'samsung-unl', 'ipad', 'mac'].includes(k) || F.cat === k ? chipBtn('dcat', k, l, n, F.cat === k) : ''; }).join('')}</div>
