@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1796937514";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797880082";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1801,6 +1801,7 @@ async function boot(){
   S.rqP = loadRepairPrices().then(r => S.rq = r);
   S.prices = await Store.prices();
   try { const r = await fetch('retail.json', {cache: 'no-cache'}); if (r.ok) srLoad(await r.json()); } catch {}
+  try { if (Store.sb) { const {data} = await Store.sb.from('swappa_comps').select('key,n,prices,fetched_at').limit(5000); swcLoad(data); } } catch {}
   const nav = parseHash(), s = sessRead();
   const emp = s && s.mode === Store.mode && (S.staff || []).find(e => e.id === s.id && e.active !== false);
   if (emp && (Store.mode !== 'live' || s.pin)) {
@@ -4394,13 +4395,57 @@ const srDay = () => { const m = String(SR?.asof || '').match(/(\d{4})-(\d{2})-(\
 const srAge = () => { const d = srDay(); return d ? Math.floor((new Date().setHours(0, 0, 0, 0) - d.getTime()) / 864e5) : 99; };
 const srWhen = () => { const d = srDay(), a = srAge(); return !d ? 'an unknown date' : a <= 0 ? `today's (${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})})` : a === 1 ? `yesterday's (${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})})` : `the ${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}`; };
 const SR_MAX_AGE = 2;
+/* Dec 21 '26 (Sam): the suggestion was the sheet's sold-average column ÷ 1.03, which ran far under live listings (#50594 15 Pro 256 at $400 vs $570 store price,
+   #50580 15 256 at $362 vs $449+ live, #50650 Series S at $380 vs $526+ live). Now:
+   1) LIVE COMPS FIRST: swappa_comps holds the cheapest clean listings from other sellers (refreshed daily on the Mac mini), per model / storage / condition.
+      Start competitive but not cheapest: just under the 3rd-cheapest listing (6+ listings), the 2nd-cheapest (2–5), or the only one. A lone price under 93% of the next is ignored.
+   2) No fresh live comp: the higher of the sheet's Swappa column and the store price's market (store price ÷ 1.10, the monthly reprice rule).
+   3) Bigger storage never suggested under a smaller one. Mint uses Mint listings (or Good + 5%), heavy wear Good − 10%, new/sealed uses New listings.
+   4) Then the price drops every 3 days (SW_DROP_DAYS) by 4% (at least $10) until it sells or hits the $65 floor. */
+let SWCOMP = null, SWCOMP_AT = null;
+const SWC_MAX_DAYS = 3, SW_DROP_DAYS = 3;
+function swcLoad(rows){ SWCOMP = new Map(); (rows || []).forEach(r => SWCOMP.set(r.key, r)); SWCOMP_AT = (rows || []).reduce((m, r) => !m || r.fetched_at > m ? r.fetched_at : m, null); }
+const swcFresh = c => c && (Date.now() - new Date(c.fetched_at).getTime()) / 864e5 <= SWC_MAX_DAYS;
+const swcGet = (row, cond) => { if (!SWCOMP || !row) return null; const c = SWCOMP.get([row[1], row[2], row[3], cond].join('|')); return swcFresh(c) ? c : null; };
+/* buyer-facing competitive price from live listings (prices low → high) */
+function swcPick(ps){ ps = (ps || []).filter(p => p > 0).sort((a, b) => a - b); if (ps.length >= 2 && ps[0] < ps[1] * 0.93) ps.shift();
+  const n = ps.length; if (!n) return null; return n >= 6 ? ps[2] - 1 : n >= 2 ? ps[1] - 1 : ps[0] - 1; }
+const srCondAdj = cond => cond === 'mint' ? 1.05 : cond === 'heavy' ? 0.9 : 1;
+/* what buyers should see for a sheet row in a condition: {buyer, src, comp} or null */
+function swBuyerFor(row, cond){
+  const fam = row[0], isNewC = cond === 'new';
+  /* phones on AT&T / Other carriers: the Unlocked row's comps, scaled by the sheet's own carrier gap */
+  let r = row, scale = 1;
+  if (fam === 'phone' && row[2] !== 'U') { const u = (SR.by.get(row[1]) || []).find(x => x[2] === 'U' && x[3] === row[3]); if (u) { r = u; scale = u[4] > 0 ? Math.min(1, row[4] / u[4]) : 1; } }
+  if (isNewC) { const c = swcGet(r, 'new'); return c && c.n ? {buyer: Math.round((c.prices[0] - 1) * scale), src: 'new', comp: c} : null; }
+  if (cond === 'mint') { const c = swcGet(r, 'mint'); const b = c && c.n >= 2 ? swcPick(c.prices) : null; if (b) return {buyer: Math.round(b * scale), src: 'mint', comp: c}; }
+  const g = swcGet(r, 'good'), gb = g ? swcPick(g.prices) : null;
+  if (gb) return {buyer: Math.round(gb * scale * srCondAdj(cond)), src: 'live', comp: g};
+  /* no live comp: sheet Swappa column vs the store price's market */
+  const hot = fam === 'phone' && HOT_STOCK.includes(String(row[5] || '').toUpperCase().replace(/\s+/g, ' ').trim());
+  const shelfMkt = !hot && row[4] > 0 ? row[4] / (row[4] > 1650 ? 1.05 : 1.10) : 0;
+  const sw = row[8] || (fam === 'phone' && r !== row ? (r[8] || 0) * scale : 0);
+  const b = Math.max(sw || 0, shelfMkt); if (!(b > 0)) return null;
+  return {buyer: Math.round(b * srCondAdj(cond)), src: shelfMkt > (sw || 0) ? 'store' : 'sheet'};
+}
 function swSuggest(d){ const cost = (+d.cost || 0) + (+d.partsCost || 0), floor = swMinList(cost, SW_FLOOR, d), goal = swMinList(cost, 100, d);
-  if (swIsNew(d)) return {isNew: true, cost, floor, goal};
-  if (srAge() > SR_MAX_AGE) return {stale: true, cost, floor, goal};
-  const sh = sheetRetail(d); if (!sh) return {noSheet: true, cost, floor, goal}; if (!sh.swappa) return {none: true, cost, floor, goal};
-  /* the sheet's Swappa price is what buyers see (it includes their 3% fee); our asking price is that ÷ 1.03 */
-  const list = Math.round(sh.swappa / SWF.buyer), f = swFees(list);
-  return {list, cost, floor, goal, fees: Math.round((f.swappa + f.paypal) * 100) / 100, ship: swShip(list, d), profit: swProfit(list, cost, d), target: swTarget(list), base: sh.swBase, row: sh.row, d}; }
+  const sh = sheetRetail(d); if (!sh) return {noSheet: true, cost, floor, goal};
+  const cond = swIsNew(d) ? 'new' : ['mint', 'heavy'].includes(d.cond) ? d.cond : 'good';
+  let best = swBuyerFor(sh.row, cond);
+  if (cond === 'new' && !best) return {isNew: true, cost, floor, goal};
+  if (!best) return {none: true, cost, floor, goal};
+  if (best.src !== 'live' && best.src !== 'mint' && best.src !== 'new' && srAge() > SR_MAX_AGE) return {stale: true, cost, floor, goal};
+  /* ladder: never under a smaller storage of the same model / carrier (watches: sizes differ in kind, skip) */
+  if (sh.row[0] !== 'watch' && srGb(sh.row[3]) != null) (SR.by.get(sh.row[1]) || []).filter(x => x[2] === sh.row[2] && srGb(x[3]) != null && srGb(x[3]) < srGb(sh.row[3])).forEach(x => {
+    const o = swBuyerFor(x, cond); if (o && o.buyer + srStep(o.buyer) > best.buyer) best = {...best, buyer: o.buyer + srStep(o.buyer), laddered: x[7] || x[3]}; });
+  const list = Math.round(best.buyer / SWF.buyer), f = swFees(list);
+  return {list, buyer: best.buyer, src: best.src, comp: best.comp || null, laddered: best.laddered || '', cost, floor, goal, fees: Math.round((f.swappa + f.paypal) * 100) / 100, ship: swShip(list, d), profit: swProfit(list, cost, d), target: swTarget(list), base: sh.swBase, row: sh.row, d}; }
+/* next scheduled drop for a live listing: 4% (at least $10), never under the $65 floor */
+function swNextDrop(d, price){ const cost = (+d.cost || 0) + (+d.partsCost || 0), floor = swMinList(cost, SW_FLOOR, d); const p = +price || 0; if (!p) return null;
+  const to = Math.max(floor, Math.round(p - Math.max(10, p * 0.04))); return to < p ? {to, floor, atFloor: to === floor} : {to: p, floor, atFloor: true}; }
+const swSrcText = sg => sg.src === 'live' || sg.src === 'mint' || sg.src === 'new'
+  ? `live Swappa ${sg.src === 'live' ? 'Good' : sg.src === 'mint' ? 'Mint' : 'New'} listings from other sellers (${sg.comp.n} found${sg.comp.prices?.length ? ', cheapest ' + sg.comp.prices.slice(0, 4).map(p => '$' + p).join(' / ') : ''}; checked ${fmtDate(sg.comp.fetched_at)})`
+  : sg.src === 'store' ? `our store price (no fresh live comps for this one)` : `${srWhen()} price sheet (no fresh live comps for this one)`;
 /* the store price for a device, or null when it isn't on a sheet (or is carrier locked / financed: those go to Atlas, not the shelf).
    1) the MASTER BUYBACK SHEET 2.0 RETAIL columns (retail.json, Nov 22 2026: every phone, iPad, watch, Mac, console, Surface)
    2) the older built-in phone table  3) the price stamped on the device at buyback */
@@ -7726,7 +7771,7 @@ async function viewSwappa(el){
   const inS = st => W.store === 'all' || st === (W.store === 'mine' ? S.store : W.store);
   const sw = d => d.swappa || {price: d.listPrice, listedAt: d.updatedAt, drops: [], url: ''};
   const info = d => { const x = sw(d); const days = daysOld(x.listedAt); const last = x.drops?.[0]; const since = last ? daysOld(last.at) : days; const cost = (+d.cost || 0) + (+d.partsCost || 0);
-    return {x, days, last, since, due: since >= 7, cost, margin: swProfit(x.price || 0, cost, d)}; };
+    return {x, days, last, since, due: since >= SW_DROP_DAYS, next: swNextDrop(d, x.price), cost, margin: swProfit(x.price || 0, cost, d)}; };
   const listedAll = all.filter(d => d.status === 'swappa'), readyAll = all.filter(d => d.status === 'tolist' && !d.transferId && !d.swappa?.skip && !isLockedCarrier(d.carrier)), skipAll = all.filter(d => d.status === 'tolist' && d.swappa?.skip);
   const shipsAll = ships.filter(x => x.status !== 'shipped');
   const listed = listedAll.filter(d => inS(d.store)).map(d => ({d, ...info(d)})).sort((a, b) => b.since - a.since);
@@ -7752,13 +7797,13 @@ async function viewSwappa(el){
   if (W.tab === 'listed') body = `
     <div class="statusbar" role="group" aria-label="Filter listings"><button data-swf="all" aria-pressed="${W.f === 'all'}">All (${listed.length})</button><button data-swf="nothot" aria-pressed="${W.f === 'nothot'}">Not hot list (${listed.filter(notHot).length})</button><button data-swf="due" aria-pressed="${W.f === 'due'}">Due for a price drop (${listed.filter(r => r.due).length})</button><button data-swf="old" aria-pressed="${W.f === 'old'}">Listed 14+ days (${listed.filter(r => r.days >= 14).length})</button></div>
     <div class="tbl"><table><thead><tr>${swTh('stock', 'Stock #')}${swTh('device', 'Device')}${W.store === 'all' ? swTh('store', 'Store') : ''}${swTh('price', 'Price', 'r')}${swTh('cost', 'Cost', 'r')}${swTh('margin', 'Est. margin', 'r')}${swTh('listed', 'Listed')}${swTh('drop', 'Last drop')}<th></th></tr></thead><tbody>
-    ${shown.map(({d, x, days, last, due, cost, margin}) => `<tr><td class="num">${d.stockNo}</td><td><b>${esc(d.model)}</b> <span class="muted">${esc(d.storage)} · ${esc(d.carrier)}</span>${d.example ? ' <span class="pill">example</span>' : ''}${x.code || x.url ? ` <a href="${esc(x.url || 'https://swappa.com/listing/view/' + x.code)}" target="_blank" rel="noopener" class="small mono">${esc(x.code || 'Swappa')} ↗</a>` : ''}</td>${W.store === 'all' ? `<td>${d.store}</td>` : ''}
+    ${shown.map(({d, x, days, last, due, next, cost, margin}) => `<tr><td class="num">${d.stockNo}</td><td><b>${esc(d.model)}</b> <span class="muted">${esc(d.storage)} · ${esc(d.carrier)}</span>${d.example ? ' <span class="pill">example</span>' : ''}${x.code || x.url ? ` <a href="${esc(x.url || 'https://swappa.com/listing/view/' + x.code)}" target="_blank" rel="noopener" class="small mono">${esc(x.code || 'Swappa')} ↗</a>` : ''}</td>${W.store === 'all' ? `<td>${d.store}</td>` : ''}
       <td class="r num">${cents(x.price)}</td><td class="r num">${money(cost)}</td><td class="r num" style="color:${margin < 65 ? 'var(--bad)' : 'inherit'}">${money(margin)}</td>
       <td class="small"><span class="${days >= 14 ? 'pill bad' : days >= 7 ? 'pill warn' : ''}">${days}d</span></td>
-      <td class="small">${last ? `${fmtDate(last.at)} (${cents(last.from)} → ${cents(last.to)})` : '<span class="muted">never</span>'}${due ? ' <span class="pill warn">due</span>' : ''}</td>
+      <td class="small">${last ? `${fmtDate(last.at)} (${cents(last.from)} → ${cents(last.to)})` : '<span class="muted">never</span>'}${due ? ` <span class="pill warn">due</span>${next && !next.atFloor ? `<div class="small">drop to <b class="num">${money(next.to)}</b></div>` : next ? '<div class="small" style="color:var(--bad)">at the $65 floor: ask a manager (store / Atlas)</div>' : ''}` : ''}</td>
       <td class="r" style="white-space:nowrap"><button data-swed="${d.id}" ${btn} title="Fix the listing link / code or price">Edit</button> <button data-drop="${d.id}" ${btn}>Lower price</button> <button class="primary" data-sold="${d.id}" ${btn}>Sold</button></td></tr>`).join('') || `<tr><td colspan="9" class="muted">${listed.length ? 'Nothing in this filter.' : 'Nothing listed.'}</td></tr>`}
     </tbody></table></div>
-    <p class="small muted" style="margin:0">${W.sk ? 'Tap a column name to sort; tap again to flip it.' : 'Sorted by longest without a price drop. Tap a column name to sort by it.'} "Due" = 7 days with no drop. Margin in red is under $65. Margin = what we keep after the Swappa fee (3%), PayPal's fee and the shipping label, minus our cost.</p>`;
+    <p class="small muted" style="margin:0">${W.sk ? 'Tap a column name to sort; tap again to flip it.' : 'Sorted by longest without a price drop. Tap a column name to sort by it.'} "Due" = ${SW_DROP_DAYS} days with no drop: lower it 4% (at least $10) to the price shown, never under the $65 floor. Margin in red is under $65. Margin = what we keep after the Swappa fee (3%), PayPal's fee and the shipping label, minus our cost.</p>`;
   const skipped = skipAll.filter(d => inS(d.store));
   if (W.tab === 'skip') body = `
     <p class="muted small" style="margin:0">Devices marked as not going on Swappa (store-only, not worth listing, going to wholesale). Undo puts it back on Ready to list.</p>
@@ -7771,7 +7816,7 @@ async function viewSwappa(el){
     <div class="tbl"><table><thead><tr><th>Stock #</th><th>Device</th>${W.store === 'all' ? '<th>Store</th>' : ''}<th class="r">Cost</th><th class="r">Suggested Swappa price</th><th>Waiting</th><th></th></tr></thead><tbody>
     ${ready.map(d => { const sg = swSuggest(d); return `<tr><td class="num">${d.stockNo}</td><td><b>${esc(d.model)}</b> <span class="muted">${esc(d.storage)} · ${esc(d.carrier)}</span>${d.example ? ' <span class="pill">example</span>' : ''}</td>${W.store === 'all' ? `<td>${d.store}</td>` : ''}
       <td class="r num">${money((+d.cost || 0) + (+d.partsCost || 0))}</td>
-      <td class="r">${sg?.stale ? `<span class="small" style="color:var(--warn)">Sheet prices are ${srAge()} days old: check live Swappa listings</span><div class="small muted">at least <b class="num">${money(sg.floor)}</b> to make $65</div>` : sg?.isNew ? `<span class="small" style="color:var(--warn)"><b>New / sealed:</b> price it from Swappa's <b>New</b> listings, not the used comp. At least <b class="num">${money(sg.floor)}</b> (makes $65), ${money(sg.goal)} makes $100</span>` : sg?.noSheet && srMissing(d) ? `<span class="small" style="color:var(--warn)">add the ${srMissing(d)} to get the sheet price</span><div class="small muted">at least <b class="num">${money(sg.floor)}</b> to make $65</div>` : sg?.noSheet ? `<span class="small muted">not on the sheet · at least <b class="num">${money(sg.floor)}</b> to make $65</span>` : sg?.none ? `<span class="small muted">no Swappa comp (hot-list model) · at least ${money(sg.floor)} to make $65</span>` : sg ? `<button data-swp="${d.id}" style="min-height:32px;padding:2px 10px" title="See the math"><b class="num">${money(sg.list)}</b> <span class="small" style="color:${sg.profit >= sg.target ? 'var(--ok)' : sg.profit >= 50 ? 'var(--warn)' : 'var(--bad)'}">${sg.profit < 0 ? '−' + money(-sg.profit) : money(sg.profit)} profit</span></button>${sg.list < sg.floor ? `<div class="small" style="color:var(--bad)">Swappa comp is under our $${SW_FLOOR} floor (${money(sg.floor)}). Don't list at this: ask a manager (store price or Atlas instead?)</div>` : ''}` : '<span class="small muted">not on the sheet</span>'}</td><td class="small"><span class="${daysOld(d.createdAt) >= 3 ? 'pill warn' : ''}">${daysOld(d.createdAt)}d</span></td>
+      <td class="r">${sg?.stale ? `<span class="small" style="color:var(--warn)">Sheet prices are ${srAge()} days old: check live Swappa listings</span><div class="small muted">at least <b class="num">${money(sg.floor)}</b> to make $65</div>` : sg?.isNew ? `<span class="small" style="color:var(--warn)"><b>New / sealed:</b> price it from Swappa's <b>New</b> listings, not the used comp. At least <b class="num">${money(sg.floor)}</b> (makes $65), ${money(sg.goal)} makes $100</span>` : sg?.noSheet && srMissing(d) ? `<span class="small" style="color:var(--warn)">add the ${srMissing(d)} to get the sheet price</span><div class="small muted">at least <b class="num">${money(sg.floor)}</b> to make $65</div>` : sg?.noSheet ? `<span class="small muted">not on the sheet · at least <b class="num">${money(sg.floor)}</b> to make $65</span>` : sg?.none ? `<span class="small muted">no Swappa comp: check Swappa · at least ${money(sg.floor)} to make $65</span>` : sg ? `<button data-swp="${d.id}" style="min-height:32px;padding:2px 10px" title="See the math"><b class="num">${money(sg.list)}</b> <span class="small" style="color:${sg.profit >= sg.target ? 'var(--ok)' : sg.profit >= 50 ? 'var(--warn)' : 'var(--bad)'}">${sg.profit < 0 ? '−' + money(-sg.profit) : money(sg.profit)} profit</span></button>${sg.list < sg.floor ? `<div class="small" style="color:var(--bad)">Swappa comp is under our $${SW_FLOOR} floor (${money(sg.floor)}). Don't list at this: ask a manager (store price or Atlas instead?)</div>` : ''}` : '<span class="small muted">not on the sheet</span>'}</td><td class="small"><span class="${daysOld(d.createdAt) >= 3 ? 'pill warn' : ''}">${daysOld(d.createdAt)}d</span></td>
       <td class="r" style="white-space:nowrap"><button data-skip="${d.id}" ${btn}>Not listing</button> <button class="primary" data-list="${d.id}" ${btn}>Listed it · enter price</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Everything ready is listed.</td></tr>'}
     </tbody></table></div>`;
   const SHIP = {pull: 'Pull and pack', label: 'Label printed', shipped: 'Shipped'};
@@ -7824,7 +7869,7 @@ async function viewSwappa(el){
       <div class="small muted">Target: ${money(swTarget(v))}${v < 250 ? ' (sale under $250)' : ''}. ${pr >= swTarget(v) ? 'Good to list.' : pr >= 50 ? 'Under target. OK on a phone we have held a while, otherwise ask a manager.' : 'Too thin. Ask a manager: sell in store or wholesale instead?'}</div>`; };
     sheet(`<div class="row" style="justify-content:space-between"><h3>Swappa price · #${d.stockNo}</h3><button data-close>Close</button></div>
       <p class="muted small" style="margin:0">${esc(d.model)} ${esc(d.storage || '')} · ${esc(d.carrier || '')}</p>
-      <div class="banner acc small" style="margin:0">Suggested <b>${money(sg.list)}</b>: the competitive Swappa price from ${srWhen()} MASTER BUYBACK SHEET check (Good condition, ranked against live listings and recent sales)${sg.base ? `, using the ${sg.base} price because there is no ${esc(d.carrier)} comp` : ''}.</div>
+      <div class="banner acc small" style="margin:0">Suggested <b>${money(sg.list)}</b> (buyers see about ${money(sg.buyer)}), priced just under ${sg.comp && sg.comp.n >= 6 ? 'the 3rd-cheapest' : sg.comp && sg.comp.n >= 2 ? 'the 2nd-cheapest' : 'the cheapest'} comparable listing, from ${swSrcText(sg)}${sg.laddered ? `. Raised so it isn't under the ${esc(sg.laddered)} price` : ''}. If it hasn't sold in ${SW_DROP_DAYS} days, drop it 4% (at least $10), every ${SW_DROP_DAYS} days, down to ${money(sg.floor)}.</div>
       <div class="field"><label class="label" for="sp-l">Try a price</label><input id="sp-l" inputmode="decimal" value="${sg.list}"></div>
       <div class="stack" style="gap:4px" id="sp-out"></div>
       <a href="https://swappa.com/search?q=${q}" target="_blank" rel="noopener" class="small">Check live listings on Swappa ↗</a>`,
@@ -7843,7 +7888,7 @@ async function viewSwappa(el){
         catch (e) { L.querySelector('#se-e').textContent = e.message; ev.target.disabled = false; } }); });
   el.querySelectorAll('[data-list]').forEach(b => b.onclick = () => { const d = ready.find(x => x.id === b.dataset.list);
     sheet(`<div class="row" style="justify-content:space-between"><h3>Listed on Swappa · #${d.stockNo}</h3><button data-close>Close</button></div><p class="muted small" style="margin:0">${esc(d.model)} ${esc(d.storage)} · ${esc(d.carrier)} · cost ${money((+d.cost || 0) + (+d.partsCost || 0))}</p>
-      <div class="field"><label class="label" for="ls-p">Swappa price</label><input id="ls-p" inputmode="decimal" value="${(() => { const g = swSuggest(d); return g && g.list && g.list >= g.floor ? g.list : ''; })()}"></div>${(() => { const g = swSuggest(d); return g ? `${!g.list ? `<div class="banner warn small"><b>No market price for this one${g.noSheet || g.none ? ' (not on the price sheet)' : ''}.</b> Search Swappa for this exact model, storage and carrier, and price it near the cheapest comparable listing. <b>The $ numbers below are minimums, not prices.</b></div><div class="field"><label class="label" for="ls-cmp">Cheapest comparable Swappa listing (what buyers see)</label><input id="ls-cmp" inputmode="decimal" placeholder="e.g. 335"></div>` : ''}<div class="banner ${g.isNew || g.stale ? 'warn' : ''} small">${g.isNew ? '<b>New / sealed:</b> the price sheet only has used prices. Look at Swappa\'s <b>New</b> listings for this exact model and price it there. ' : g.stale ? `<b>No suggested price:</b> the POS copy of the price sheet is ${srAge()} days old. Check live Swappa listings for this model before you price it. ` : g.list ? `Suggested ${money(g.list)} from ${srWhen()} sheet. ` : ''}Lowest price that makes $${SW_FLOOR}: <b class="num">${money(g.floor)}</b> · makes $100: <b class="num">${money(g.goal)}</b>. Under ${money(g.floor)} takes a manager PIN.</div><div class="small" id="ls-pr"></div>` : ''; })()}<div class="grid g2"><div class="field"><label class="label" for="ls-c">Swappa listing code</label><input id="ls-c" placeholder="LALV21983" autocapitalize="characters"></div><div class="field"><label class="label" for="ls-u">Listing link (optional)</label><input id="ls-u" placeholder="https://swappa.com/listing/…"></div></div><div class="err" id="ls-e" role="alert"></div><button class="primary" id="ls-go">Save listing</button>`,
+      <div class="field"><label class="label" for="ls-p">Swappa price</label><input id="ls-p" inputmode="decimal" value="${(() => { const g = swSuggest(d); return g && g.list && g.list >= g.floor ? g.list : ''; })()}"></div>${(() => { const g = swSuggest(d); return g ? `${!g.list ? `<div class="banner warn small"><b>No market price for this one${g.noSheet || g.none ? ' (not on the price sheet)' : ''}.</b> Search Swappa for this exact model, storage and carrier, and price it near the cheapest comparable listing. <b>The $ numbers below are minimums, not prices.</b></div><div class="field"><label class="label" for="ls-cmp">Cheapest comparable Swappa listing (what buyers see)</label><input id="ls-cmp" inputmode="decimal" placeholder="e.g. 335"></div>` : ''}<div class="banner ${g.isNew || g.stale ? 'warn' : ''} small">${g.isNew ? '<b>New / sealed:</b> the price sheet only has used prices. Look at Swappa\'s <b>New</b> listings for this exact model and price it there. ' : g.stale ? `<b>No suggested price:</b> the POS copy of the price sheet is ${srAge()} days old. Check live Swappa listings for this model before you price it. ` : g.list ? `Suggested <b>${money(g.list)}</b> from ${swSrcText(g)}. Drop 4% every ${SW_DROP_DAYS} days if it hasn't sold. ` : ''}Lowest price that makes $${SW_FLOOR}: <b class="num">${money(g.floor)}</b> · makes $100: <b class="num">${money(g.goal)}</b>. Under ${money(g.floor)} takes a manager PIN.</div><div class="small" id="ls-pr"></div>` : ''; })()}<div class="grid g2"><div class="field"><label class="label" for="ls-c">Swappa listing code</label><input id="ls-c" placeholder="LALV21983" autocapitalize="characters"></div><div class="field"><label class="label" for="ls-u">Listing link (optional)</label><input id="ls-u" placeholder="https://swappa.com/listing/…"></div></div><div class="err" id="ls-e" role="alert"></div><button class="primary" id="ls-go">Save listing</button>`,
       (L, close) => { const g = swSuggest(d), pin = L.querySelector('#ls-p'), pr = L.querySelector('#ls-pr');
         const show = () => { const v = parseFloat(pin.value); if (!pr || !g) return; pr.innerHTML = v > 0 ? (p => `At ${money(v)} we make <b style="color:${p >= 100 ? 'var(--ok)' : p >= SW_FLOOR ? 'var(--warn)' : 'var(--bad)'}">${p < 0 ? '−' + money(-p) : money(p)}</b> after fees and shipping.`)(swProfit(v, g.cost, d)) : ''; };
         pin.oninput = show; show();
@@ -7857,7 +7902,8 @@ async function viewSwappa(el){
           const shelf = retailPrice(d), why = [];
           if (g && v > 0 && v < g.floor) why.push(`under the ${money(g.floor)} floor: ${money(swProfit(v, g.cost, d))} profit`);
           if (cmp > 0 && v > 0 && v < Math.round(cmp / SWF.buyer * 0.85)) why.push(`${money(v)} is far under the ${money(cmp)} Swappa comp`);
-          if (shelf && v > 0 && v < shelf * 0.75) why.push(`${money(v)} is far under the ${money(shelf)} store price`);
+          if (g && g.list && v > 0 && v < Math.round(g.list * 0.85)) why.push(`${money(v)} is far under the ${money(g.list)} suggested price`);
+          else if (!(g && g.list) && shelf && v > 0 && v < shelf * 0.6) why.push(`${money(v)} is far under the ${money(shelf)} store price`);
           if (why.length && RANK[S.user.role] < 2) { const m = await askPin(`Manager PIN to list #${d.stockNo} at ${money(v)} (${why.join('; ')})`, 2); if (!m) { toast('Not saved: a manager has to OK this price.'); return; } pinned = true; }
           else if (why.length && !confirm(`Check the price: ${why.join('; ')}. List it anyway?`)) return;
           try { await Store.swappaList(S.user, S.store, d.id, v, url, code); if (!pinned) close(); toast(pinned ? 'Listing saved (manager approved)' : 'Listing saved'); W.tab = 'listed'; again(); }
@@ -7871,7 +7917,7 @@ async function viewSwappa(el){
         try { await Store.swappaSkip(S.user, S.store, d.id, n ? `${w}: ${n}` : w); close(); toast(`#${d.stockNo} moved to Not listing`); again(); } catch (e) { L.querySelector('#sk-e').textContent = e.message; } }); });
   el.querySelectorAll('[data-unskip]').forEach(b => b.onclick = async () => { try { await Store.swappaSkip(S.user, S.store, b.dataset.unskip, null); toast('Back on Ready to list'); again(); } catch (e) { toast(e.message); } });
   el.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { const d = listedAll.find(x => x.id === b.dataset.drop);
-    sheet(`<div class="row" style="justify-content:space-between"><h3>Lower price · #${d.stockNo}</h3><button data-close>Close</button></div><div class="field"><label class="label" for="dp-p">New Swappa price (now ${cents(sw(d).price)})</label><input id="dp-p" inputmode="decimal"></div><div class="err" id="dp-e" role="alert"></div><button class="primary" id="dp-go">Save new price</button>`,
+    sheet(`<div class="row" style="justify-content:space-between"><h3>Lower price · #${d.stockNo}</h3><button data-close>Close</button></div><div class="field"><label class="label" for="dp-p">New Swappa price (now ${cents(sw(d).price)})</label><input id="dp-p" inputmode="decimal" value="${(n => n && n.to < +sw(d).price ? n.to : '')(swNextDrop(d, sw(d).price))}"></div><p class="small muted" style="margin:0">Drop schedule: 4% (at least $10) every ${SW_DROP_DAYS} days. Floor (makes $65): ${money(swMinList((+d.cost || 0) + (+d.partsCost || 0), SW_FLOOR, d))}.</p><div class="err" id="dp-e" role="alert"></div><button class="primary" id="dp-go">Save new price</button>`,
       (L, close) => L.querySelector('#dp-go').onclick = async () => { try { await Store.swappaDrop(S.user, S.store, d.id, parseFloat(L.querySelector('#dp-p').value)); close(); toast('Price drop logged. Change it on Swappa too.'); again(); } catch (e) { L.querySelector('#dp-e').textContent = e.message; } }); });
   el.querySelectorAll('[data-sold]').forEach(b => b.onclick = () => { const d = listedAll.find(x => x.id === b.dataset.sold);
     sheet(`<div class="row" style="justify-content:space-between"><h3>Sold on Swappa · #${d.stockNo}</h3><button data-close>Close</button></div>
