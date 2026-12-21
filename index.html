@@ -1100,6 +1100,7 @@ const DemoStore = {
     r.customerName = c?.name; r.phone = c?.phone; this.save(d); return r; },
   async estimateDelete(emp, store, id){ const d = this.db(); const r = (d.estimates || []).find(x => x.id === id); if (r) r.deleted = true; this.save(d); return {ok: true}; },
   async estimateLink(emp, store, id, ticketId){ const d = this.db(); const r = (d.estimates || []).find(x => x.id === id); if (r) r.ticketId = ticketId; this.save(d); return {ok: true}; },
+  async estimateEmailed(emp, store, id, to){ const d = this.db(); const r = (d.estimates || []).find(x => x.id === id); if (r) { r.emailedAt = now(); r.emailedTo = String(to).trim().toLowerCase(); r.emailedBy = emp.id; } this.save(d); return r ? {...r} : null; },
   async glassWarranties(phone){ const d = this.db(); const ids = d.customers.filter(c => c.phone === phone).map(c => c.id); return (d.glass || []).filter(w => ids.includes(w.customerId)); },
   async saveCallSource(emp, cs){ const d = this.db(); d.callSources = (d.callSources || []).filter(x => x.number !== cs.number); if (!cs.delete) d.callSources.push({number: cs.number, label: cs.label, paid: !!cs.paid, store: cs.store || null}); this.save(d); return true; },
   async ghlEvents(){ const d = this.db(); const C = d.customers; const M = Object.fromEntries((d.callSources || []).map(x => [x.number, x])); return d.ghl.filter(e => e.kind !== 'other').map(e => ({...e, source: M[e.calledNumber]?.label || e.source, paid: M[e.calledNumber] ? M[e.calledNumber].paid : e.paid, customerId: C.find(c => c.phone && c.phone === e.phone)?.id || null})); },
@@ -1473,6 +1474,7 @@ const LiveStore = {
   async estimateSave(emp, store, id, est){ return this.rpc('pos_estimate_save', {p_pin: this.pinFor(emp), p_store: store, p_id: id || null, p_est: est}); },
   async estimateDelete(emp, store, id){ return this.rpc('pos_estimate_delete', {p_pin: this.pinFor(emp), p_store: store, p_id: id}); },
   async estimateLink(emp, store, id, ticketId){ return this.rpc('pos_estimate_link', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_ticket: ticketId}); },
+  async estimateEmailed(emp, store, id, to){ return this.rpc('pos_estimate_emailed', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_to: to}); },
   async buybackVoid(emp, store, id, reason){ return this.rpc('pos_buyback_void', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason}); },
   async buybackPayoutEdit(emp, store, id, payout, split, to, reason){ return this.rpc('pos_buyback_payout_edit', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_payout: payout, p_split: payout === 'Split' ? split : null, p_to: to || '', p_reason: reason || ''}); },
   async buybackPayTo(emp, store, id, to){ return this.rpc('pos_buyback_payto', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_to: to}); },
@@ -2046,6 +2048,9 @@ const HELP_KB = [
  {t: 'Customer wants cash instead of trade-in credit', k: 'cash instead change mind trade in credit cash out', s: [
   'On the Buy complete screen tap **They want cash instead**.',
   'Pay them from the buyback fund.']},
+ {t: 'Estimates: print or email a written price', k: 'estimate quote written price insurance email estimate print estimate send estimate', s: [
+  'Open the customer, tap **Estimate**, add the repair lines and tap **Save estimate**.',
+  'Then tap **Print**, or **Email** → check the address → **Send estimate**. The estimate shows who emailed it and when.']},
  {t: 'Receipts: print, text or email', k: 'receipt print text email reprint resend copy link', s: [
   'After every payment the receipt window opens: **Print receipt**, **Text receipt** or **Email receipt**.',
   'Reprint later: **Counter → Invoices**, find it, tap **Receipt** (or open the ticket and tap the invoice).']},
@@ -3588,6 +3593,11 @@ function estimateHTML(e, c){
     <div style="margin-top:22px;font-size:12px;color:#333">This is an estimate, not a bill. Prices are good for 30 days and can change if we find more damage once the device is opened. Repairs carry a 6-month warranty. Nothing has been charged.</div>
     <div style="margin-top:30px;font-size:12px">Prepared by: ${esc(staffName(e.byEmp) || '')}</div></div>`;
 }
+/* Dec 20 (Roland): email an estimate. Same GoHighLevel email path as receipts; the estimate records when, to whom and by whom. */
+const fillerEmail = em => { const [u, d = ''] = String(em || '').toLowerCase().trim().split('@');
+  return ['no', 'none', 'noemail', 'na', 'n/a', 'nomail', 'noname', 'test', 'x', 'xx', 'xxx', 'customer', 'na.na'].includes(u) || /noemail|nomail/.test(u) || /^(none|no)\./.test(d) || /(^|\.)example\.com$/.test(d) || /cellularzone/.test(d); };
+const estSentLine = x => x?.emailedAt ? `Emailed to ${esc(x.emailedTo || '')} · ${new Date(x.emailedAt).toLocaleString('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}${x.emailedBy && staffName(x.emailedBy) !== '—' ? ' · ' + esc(staffName(x.emailedBy)) : ''}` : '';
+const estimateText = e => `Cellular Zone ${STORES[e.store] || ''} repair estimate #E${e.number}\n${e.device || ''}\n\n${(e.lines || []).map(l => `- ${l.desc}: ${cents(+l.price * (+l.qty || 1))}`).join('\n')}\n\nSubtotal ${cents(e.subtotal)}, tax ${cents(e.tax)}\nEstimated total ${cents(e.total)}\n\nThis is an estimate, not a bill. Prices are good for 30 days.`;
 function printEstimate(e, c){ printHTML('Estimate E' + e.number, estimateHTML(e, c), '@page{size:letter;margin:14mm}body{margin:0}'); }
 async function estimateSheet(c, est, after){
   const E = est ? {device: est.device || '', imei: est.imei || '', note: est.note || '', lines: (est.lines || []).map(l => ({...l}))} : {device: '', imei: '', note: '', lines: []};
@@ -3601,8 +3611,10 @@ async function estimateSheet(c, est, after){
     <div id="es-body" class="stack"></div>
     <div class="field" style="margin:0"><label class="label" for="es-note">Notes on the estimate (optional)</label><textarea id="es-note" rows="2" placeholder="Screen is cracked with lines across the display. Frame bent at the top corner.">${esc(E.note)}</textarea></div>
     <p class="small" id="es-err" style="color:var(--bad);margin:0"></p>
+    <div id="es-embox" class="stack" style="gap:6px;background:var(--soft);border-radius:var(--r);padding:12px" hidden><div class="grid g2" style="align-items:end"><div class="field" style="margin:0"><label class="label" for="es-emto">Email the estimate to</label><input id="es-emto" type="email" value="${esc(c.email || '')}" placeholder="name@email.com"></div><button class="primary" id="es-emgo" style="min-height:44px">Send estimate</button></div><div class="small" id="es-emmsg" role="status"></div></div>
+    <div class="small muted" id="es-sent">${estSentLine(saved)}</div>
     <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="row" style="gap:6px">${est ? '<button id="es-del" style="color:var(--bad)">Delete estimate</button>' : ''}</span>
-      <span class="row" style="gap:6px"><button id="es-tk" ${saved ? '' : 'hidden'}>Customer says yes: make a ticket</button><button id="es-pr" ${saved ? '' : 'hidden'}>Print</button><button class="primary" id="es-save" style="min-height:46px">${est ? 'Save changes' : 'Save estimate'}</button></span></div>`, (L, close) => {
+      <span class="row" style="gap:6px"><button id="es-tk" ${saved ? '' : 'hidden'}>Customer says yes: make a ticket</button><button id="es-emb" ${saved ? '' : 'hidden'}>Email</button><button id="es-pr" ${saved ? '' : 'hidden'}>Print</button><button class="primary" id="es-save" style="min-height:46px">${est ? 'Save changes' : 'Save estimate'}</button></span></div>`, (L, close) => {
     const lineBox = L.querySelector('#es-lines');
     const drawLines = () => { const sub = E.lines.reduce((a, l) => a + (+l.price || 0) * (l.qty || 1), 0), tax = taxOf(E.lines);
       lineBox.innerHTML = E.lines.length ? `<div class="tbl"><table><tbody>${E.lines.map((l, i) => `<tr><td>${esc(l.desc)}<div class="small muted">${esc(catLbl(l.cat))}</div></td><td class="r"><input data-ep="${i}" inputmode="decimal" value="${(+l.price || 0).toFixed(2)}" aria-label="Price for ${esc(l.desc)}" style="width:96px;min-height:36px;text-align:right"></td><td class="r"><button data-erm="${i}" aria-label="Remove ${esc(l.desc)}" style="min-height:32px;padding:2px 10px">✕</button></td></tr>`).join('')}
@@ -3647,9 +3659,31 @@ async function estimateSheet(c, est, after){
       if (!x.device) { err.textContent = 'Enter the device.'; return; } if (!x.lines.length) { err.textContent = 'Add at least one line.'; return; }
       ev.target.disabled = true;
       try { saved = await Store.estimateSave(S.user, S.store, saved?.id || null, x); toast(`Estimate E${saved.number} saved · ${cents(saved.total)}`);
-        L.querySelector('#es-pr').hidden = false; L.querySelector('#es-tk').hidden = false; ev.target.textContent = 'Save changes'; L.querySelector('h3').textContent = `Estimate E${saved.number} · ${c.name}`; after && after(); }
+        L.querySelector('#es-pr').hidden = false; L.querySelector('#es-tk').hidden = false; L.querySelector('#es-emb').hidden = false; ev.target.textContent = 'Save changes'; L.querySelector('h3').textContent = `Estimate E${saved.number} · ${c.name}`; after && after(); }
       catch (e) { err.textContent = e.message; } ev.target.disabled = false; };
     L.querySelector('#es-pr').onclick = () => saved && printEstimate(saved, c);
+    const emBox = L.querySelector('#es-embox'), emMsg = (h, bad) => { const m = L.querySelector('#es-emmsg'); m.innerHTML = h; m.style.color = bad ? 'var(--bad)' : 'var(--ok)'; };
+    const changedSinceSave = () => { if (!saved) return true; const x = collect(), k = ls => JSON.stringify((ls || []).map(l => [String(l.desc || '').trim(), Math.round((+l.price || 0) * 100), +l.qty || 1]));
+      return x.device !== (saved.device || '') || x.imei !== (saved.imei || '') || x.note !== (saved.note || '') || k(x.lines) !== k(saved.lines); };
+    L.querySelector('#es-emb').onclick = () => { if (!saved) return; emBox.hidden = !emBox.hidden; if (!emBox.hidden) L.querySelector('#es-emto').focus(); };
+    L.querySelector('#es-emgo').onclick = async ev => { if (!saved) return;
+      if (changedSinceSave()) return emMsg('Save your changes first, so the customer gets the latest prices.', true);
+      const em = L.querySelector('#es-emto').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return emMsg('Enter a valid email address.', true);
+      if (fillerEmail(em)) return emMsg('That looks like a placeholder address. Ask the customer for the email they actually use.', true);
+      const b = ev.target; b.disabled = true; b.textContent = 'Sending…';
+      const st = saved.store || S.store, ph = (STORE_INFO[st] || {}).phone || '', sub = `Your Cellular Zone repair estimate #E${saved.number}`;
+      const html = estimateHTML(saved, {...c, email: em}) + `<p style="font:13px Arial,Helvetica,sans-serif;color:#333;text-align:center;margin-top:24px">Questions, or ready to book the repair? Reply to this email${ph ? ' or call us at ' + esc(ph) : ''}.</p>`;
+      let res;
+      try { res = await Store.emailReceipt(S.user, st, {email: em, customer: {phone: c.phone, name: c.name}, subject: sub, html}); }
+      catch (x) { const mail = `mailto:${encodeURIComponent(em)}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(estimateText(saved))}`;
+        emMsg(`Couldn't email it from the POS: ${esc(x.message)}. <a href="${mail}" style="color:var(--accent)">Open it in this computer's email app</a>, or tap Print.`, true); b.disabled = false; b.textContent = 'Send estimate'; return; }
+      if (!c.email && c.id) Store.saveCustomer(S.user, S.store, {...c, email: em}).then(() => { c.email = em; }).catch(() => {});
+      let marked = true;
+      try { const r = await Store.estimateEmailed(S.user, S.store, saved.id, em); if (r) saved = {...saved, ...r}; else marked = false; } catch { marked = false; }
+      L.querySelector('#es-sent').innerHTML = estSentLine(saved);
+      emMsg((res?.demo ? 'Demo: email not actually sent.' : 'Estimate emailed to ' + esc(em) + '.') + (marked ? '' : ' (It went out, but the POS couldn\'t mark it on the estimate.)'), !marked);
+      b.disabled = false; b.textContent = 'Send again'; after && after(); };
     L.querySelector('#es-tk').onclick = async () => { if (!saved) return; close();
       S.estFrom = saved.id; go('newticket', {draft: {customerId: c.id, device: saved.device, imei: saved.imei || '', issue: issueGuess(saved.device || ''), subject: saved.lines.map(l => l.desc.replace(saved.device || '', '').trim()).join(', ').slice(0, 120), estimate: saved.total}}); };
     L.querySelector('#es-del') && (L.querySelector('#es-del').onclick = async () => { if (!confirm(`Delete estimate E${est.number}?`)) return;
@@ -5272,7 +5306,7 @@ async function viewCustomer(el){
   $('#cv-edit').onclick = () => customerSheet(c, () => viewCustomer(el));
   if (ESTIMATES_READY) { $('#cv-est').onclick = $('#cv-est2').onclick = () => estimateSheet(c, null, () => viewCustomer(el));
     Store.estimates(c.id).then(es => { const box = $('#cv-estl'); if (!box) return;
-      box.classList.remove('muted'); box.innerHTML = es.length ? `<div class="tbl"><table><tbody>${es.map(x => `<tr class="click" data-est="${x.id}"><td class="num"><b>E${x.number}</b></td><td>${esc(x.device || '')}<div class="small muted">${esc((x.lines || []).map(l => l.desc).join(', '))}</div></td><td class="r num">${cents(x.total)}</td><td class="small">${fmtDate(x.at)}${x.ticketId ? ' <span class="pill ok">ticket made</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<span class="muted">No estimates yet. Use one for insurance quotes or when the customer wants a price in writing. Nothing comes out of stock.</span>';
+      box.classList.remove('muted'); box.innerHTML = es.length ? `<div class="tbl"><table><tbody>${es.map(x => `<tr class="click" data-est="${x.id}"><td class="num"><b>E${x.number}</b></td><td>${esc(x.device || '')}<div class="small muted">${esc((x.lines || []).map(l => l.desc).join(', '))}</div></td><td class="r num">${cents(x.total)}</td><td class="small">${fmtDate(x.at)}${x.ticketId ? ' <span class="pill ok">ticket made</span>' : ''}${x.emailedAt ? ' <span class="pill">emailed</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<span class="muted">No estimates yet. Use one for insurance quotes or when the customer wants a price in writing. Nothing comes out of stock.</span>';
       box.querySelectorAll('[data-est]').forEach(tr => tr.onclick = () => estimateSheet(c, es.find(x => x.id === tr.dataset.est), () => viewCustomer(el))); }).catch(e => { const box = $('#cv-estl'); if (box) box.textContent = 'Couldn\'t load estimates: ' + e.message; }); }
   renderThread($('#cv-ghl'), S.store, c);
   if (c.phone) Store.glassWarranties(c.phone).then(ws => { const g = $('#cv-glass'); if (g) g.innerHTML = ws.length ? ws.map(w => `${w.kind === 'privacy' ? 'Privacy' : 'Regular'} · ${fmtDate(w.soldAt)}${w.replacements ? ` · replaced ${w.replacements}×` : ''}`).join('<br>') + `<div class="muted">Lifetime: new one for ${cents(GLASS.replace)} at the Register</div>` : 'None on file'; }).catch(() => {});
