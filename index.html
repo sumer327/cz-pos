@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797897928";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797900485";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8621,9 +8621,17 @@ function viewOrders(box, parts, reqs, pos, re){
   $('#po-add').onclick = () => specialOrderSheet({forType: 'stock', store: S.store, forLabel: ''}, re);
   const way = box.querySelector('#po-way'); if (way) way.ontoggle = () => { S.poWayOpen = way.open; };   /* stays open while receiving part by part */
   wirePoEdit(box, reqs, {forType: 'stock', store: st}, re);
-  box.querySelectorAll('[data-place]').forEach(b => b.onclick = () => sheet(`<div class="row" style="justify-content:space-between"><h3>Mark placed</h3><button data-close>Close</button></div>
-    <div class="field"><label class="label" for="pl-no">Sentrix order #</label><input id="pl-no" placeholder="108772203"></div><div class="err" id="pl-e" role="alert"></div><button class="primary" id="pl-go">Mark placed</button>`,
-    (L, close) => L.querySelector('#pl-go').onclick = async () => { try { await Store.updatePO(S.user, b.dataset.place, {status: 'placed', orderNo: L.querySelector('#pl-no').value.trim()}); close(); toast('Placed. The store has been alerted.'); re(); } catch (e) { L.querySelector('#pl-e').textContent = e.message; } }));
+  /* Dec 21 '26 (Josh): batteries are always their own MobileSentrix checkout → a mixed draft asks for both order #s and the batteries become their own PO */
+  const isBatt = l => /battery/i.test((l.name || '') + ' ' + (l.sxTitle || '')) || parts.find(x => x.id === l.partId)?.kind === 'Battery';
+  box.querySelectorAll('[data-place]').forEach(b => b.onclick = () => { const po = pos.find(x => x.id === b.dataset.place); const live = (po?.lines || []).filter(l => l.inCart !== false);
+    const mixed = live.some(isBatt) && live.some(l => !isBatt(l));
+    sheet(`<div class="row" style="justify-content:space-between"><h3>Mark placed</h3><button data-close>Close</button></div>
+    <div class="field"><label class="label" for="pl-no">${mixed ? 'Parts order #' : 'Sentrix order #'}</label><input id="pl-no" placeholder="108772203" inputmode="numeric"></div>
+    ${mixed ? `<div class="field"><label class="label" for="pl-bno">Batteries order # <span class="muted small">(${live.filter(isBatt).length} battery line${live.filter(isBatt).length === 1 ? '' : 's'}: their own checkout)</span></label><input id="pl-bno" placeholder="108772250" inputmode="numeric"></div>` : ''}
+    <div class="err" id="pl-e" role="alert"></div><button class="primary" id="pl-go">Mark placed</button>`,
+    (L, close) => L.querySelector('#pl-go').onclick = async () => { const no = L.querySelector('#pl-no').value.replace(/[#\s]/g, ''), bno = mixed ? L.querySelector('#pl-bno').value.replace(/[#\s]/g, '') : '';
+      if (mixed && !bno) { L.querySelector('#pl-e').textContent = 'Enter the batteries order # too (batteries are checked out as their own order).'; return; }
+      try { await Store.updatePO(S.user, b.dataset.place, {status: 'placed', orderNo: no, ...(bno ? {battOrderNo: bno} : {})}); close(); toast(bno ? 'Placed as two orders: parts and batteries. The store has been alerted.' : 'Placed. The store has been alerted.'); re(); } catch (e) { L.querySelector('#pl-e').textContent = e.message; } }); });
   box.querySelectorAll('[data-pcancel]').forEach(b => b.onclick = async () => { if (!confirm('Delete this draft order? Special requests on it go back to the waiting list.')) return; try { await Store.updatePO(S.user, b.dataset.pcancel, {status: 'cancel'}); toast('Draft deleted'); re(); } catch (e) { toast(e.message); } });
   box.querySelectorAll('[data-track]').forEach(b => b.onclick = () => sheet(`<div class="row" style="justify-content:space-between"><h3>Tracking number</h3><button data-close>Close</button></div>
     <div class="field"><label class="label" for="tk-no">Tracking #</label><input id="tk-no" placeholder="1Z..."></div><button class="primary" id="tk-go">Save</button>`,
