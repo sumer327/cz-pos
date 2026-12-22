@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797909165";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797909763";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -746,6 +746,7 @@ const DemoStore = {
     this.save(d); return row;
   },
   async parts(){ return this.db().parts; },
+  async partAddCode(emp, partId, code){ const d = this.db(); const p = d.parts.find(x => x.id === partId); const c = String(code).toUpperCase().replace(/\s/g, ''); p.skus = [...new Set([...(p.skus || []), c])]; this.save(d); return {id: p.id, skus: p.skus}; },
   async adjustPart(emp, store, id, delta, reason){
     const d = this.db(); const p = d.parts.find(x => x.id === id);
     p.qty[store] = Math.max(0, (p.qty[store] || 0) + delta);
@@ -1571,6 +1572,7 @@ const LiveStore = {
   async photoUrls(paths){ if (!paths.length) return {}; const {data, error} = await this.sb.storage.from('ticket-photos').createSignedUrls(paths, 3600); if (error) return {}; return Object.fromEntries((data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl])); },
   async partDamagedOrder(emp, store, id, orderId, name, cost, who, note){ const r = await this.rpc('pos_part_damaged_order', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_order: orderId, p_name: name, p_cost: cost, p_who: who, p_note: note}); this.cT?.delete?.(id); return r; },
   async partDamaged(emp, store, id, idx, who, note){ const r = await this.rpc('pos_part_damaged', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_idx: idx, p_who: who, p_note: note}); this.keep && this.cT && this.keep(this.cT, [r]); return r; },
+  async partAddCode(emp, partId, code){ return this.rpc('pos_part_add_code', {p_pin: this.pinFor(emp), p_part: partId, p_code: code}); },
   async useTicketPart(emp, store, id, partId, opts = {}){   /* v95: with rma, one call pulls the part and puts the one that came out on the RMA list with the reason */
     return opts.rma ? this.rpc('pos_ticket_part_rma', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_part: partId, p_reason: opts.reason || ''})
       : this.rpc('pos_ticket_part', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_part: partId}); },
@@ -4885,6 +4887,30 @@ async function viewSpotCheck(el){
   el.querySelectorAll('[data-sptk]').forEach(r => r.onclick = () => go('ticket', {ticketId: r.dataset.sptk}));
   el.querySelectorAll('[data-spinv]').forEach(r => r.onclick = () => go('invoice', {invoiceId: r.dataset.spinv}));
 }
+/* ---------- part barcodes (Dec 21 '26, Sam: "scan parts when MS orders come in or when they're doing the inventory checks") ----------
+   A USB/Bluetooth scanner types the code and presses Enter. We match it to a part's saved codes (MobileSentrix SKU, or any code
+   linked before). An unknown code is linked to a part once (linkCodeSheet) and is known from then on. */
+const normCode = c => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+function partByCode(parts, code){ const c = normCode(code); if (c.length < 4) return null;
+  const codes = p => [...(p.skus || []), p.sentrix_pid || p.sentrixPid || ''].map(normCode).filter(x => x.length >= 4);
+  return parts.find(p => codes(p).includes(c)) || (c.length >= 10 ? parts.find(p => codes(p).some(x => x.length >= 10 && (c.includes(x) || x.includes(c)))) : null) || null; }
+function linkCodeSheet(code, parts, pref, done){
+  sheet(`<div class="row" style="justify-content:space-between"><h3>New barcode</h3><button data-close>Close</button></div>
+    <p class="small" style="margin:0">The POS doesn't know <b class="mono">${esc(code)}</b> yet. Pick the part it's on. From now on, scanning it finds that part.</p>
+    <div class="field"><label class="label" for="lc-q">Find the part</label><input id="lc-q" autocomplete="off" placeholder="13 pro aq7, s24 ultra, 15 battery…"></div>
+    <div id="lc-l" class="stack" style="gap:6px;max-height:50vh;overflow:auto"></div><div class="err" id="lc-e" role="alert"></div>`, (L, close) => {
+    const q = L.querySelector('#lc-q'), box = L.querySelector('#lc-l');
+    const draw = () => { const w = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const hits = (w.length ? parts.filter(p => !p.acc && w.every(x => p.name.toLowerCase().includes(x))) : (pref || []).filter(p => !p.acc)).slice(0, 25);
+      box.innerHTML = hits.map(p => `<button data-lc="${p.id}" style="justify-content:space-between;text-align:left;min-height:42px"><span>${esc(p.name)}</span><span class="small muted">${esc(p.kind || '')}</span></button>`).join('') || '<p class="muted small" style="margin:0">Type part of the name.</p>';
+      box.querySelectorAll('[data-lc]').forEach(b => b.onclick = async () => { b.disabled = true;
+        try { const r = await Store.partAddCode(S.user, b.dataset.lc, code); const p = parts.find(x => x.id === b.dataset.lc); if (p && r?.skus) p.skus = r.skus;
+          close(); toast(`Saved: ${code} = ${p ? p.name : 'part'}`); done && done(p); }
+        catch (e) { L.querySelector('#lc-e').textContent = e.message; b.disabled = false; } }); };
+    q.oninput = draw; draw(); setTimeout(() => q.focus(), 50); }); }
+const scanBox = (id, hint) => `<div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap;background:var(--soft,#f4f6f8);border:1px dashed var(--line);border-radius:12px;padding:8px 10px">
+  <span style="font-size:20px" aria-hidden="true">🔎</span><input id="${id}" autocomplete="off" placeholder="${esc(hint)}" style="flex:1;min-height:42px" aria-label="Scan a part barcode"></div>`;
+
 async function viewCounts(el){
   const [devs, allParts, counts, trs, prods] = await Promise.all([Store.devices(), Store.parts(), Store.counts(), Store.transfers(), Store.products().catch(() => [])]);
   /* stock-tracked accessories (glass, lens protectors, cables…) are checked here too, in their own sections */
@@ -4962,7 +4988,8 @@ async function viewCounts(el){
     el.innerHTML = `<div class="stack"><div class="crumb"><a id="back">Counts</a><span class="muted">›</span><b>${S.cnt.spot ? 'Inventory spot check' : S.cnt.screens ? 'Screen count' : 'Small parts check'} · ${STORES[S.store]}</b></div>
       <div class="statusbar" role="group" aria-label="Section" style="flex-wrap:wrap">${secs.map(x => `<button data-sec="${esc(x)}" aria-pressed="${x === sec}">${doneWeek.includes(x) ? '✓ ' : ''}${esc(x)}</button>`).join('')}</div>
       <div class="panel stack"><h2>${esc(sec)}</h2>
-        <p class="muted small" style="margin:0">Count the shelf and type the number. <b>0</b> if none. Enter jumps to the next box.</p>
+        <p class="muted small" style="margin:0">Scan each part (every scan adds 1), or type the number. <b>0</b> if none. Enter jumps to the next box.</p>
+        ${scanBox('pc-scan', 'Scan a part barcode here — each scan counts 1')}
         <div class="tbl"><table><thead><tr><th>Part</th><th class="r">On the shelf</th></tr></thead><tbody>
         ${list.map(p => `<tr><td>${esc(p.name)}</td><td class="r"><input data-pc="${p.id}" inputmode="numeric" value="${C[p.id] ?? ''}" style="width:90px;min-height:40px;text-align:right" aria-label="On the shelf: ${esc(p.name)}" autocomplete="off"></td></tr>`).join('')}
         </tbody></table></div>
@@ -4973,7 +5000,16 @@ async function viewCounts(el){
     el.querySelectorAll('[data-pc]').forEach(i => {
       i.oninput = () => { C[i.dataset.pc] = i.value.trim() === '' ? '' : Math.max(0, parseInt(i.value) || 0); $('#pc-n').textContent = filled(); };
       i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const all = [...el.querySelectorAll('[data-pc]')]; const n = all[all.indexOf(i) + 1]; if (n) { n.focus(); n.select(); } else $('#pc-save').focus(); } }; });
-    const first = el.querySelector('[data-pc]'); first && first.focus();
+    /* scan to count: each scan adds 1 to that part; a part from another section is counted there too */
+    const scanIn = $('#pc-scan');
+    const bump = p => { C[p.id] = (C[p.id] === undefined || C[p.id] === '' ? 0 : +C[p.id]) + 1;
+      const inp = el.querySelector(`[data-pc="${p.id}"]`);
+      if (inp) { inp.value = C[p.id]; const tr = inp.closest('tr'); tr.scrollIntoView({block: 'center'}); tr.style.background = '#e8f7ec'; setTimeout(() => { tr.style.background = ''; }, 900); $('#pc-n').textContent = filled(); toast(`${p.name}: ${C[p.id]}`); }
+      else toast(`${p.name}: ${C[p.id]} (counted under ${secOf(p)})`); };
+    scanIn.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const code = scanIn.value.trim(); scanIn.value = ''; if (!code) return;
+      const p = partByCode(parts, code);
+      if (p) bump(p); else linkCodeSheet(code, parts, list, np => { if (np) bump(np); setTimeout(() => scanIn.focus(), 60); }); };
+    scanIn.focus();
     $('#pc-save').onclick = async () => {
       const miss = list.filter(p => C[p.id] === undefined || C[p.id] === '');
       if (miss.length) { $('#pc-e').textContent = `${miss.length} not counted yet: ${miss.slice(0, 3).map(p => p.name).join(', ')}${miss.length > 3 ? '…' : ''}. Type 0 if there are none.`; return; }
@@ -8637,7 +8673,8 @@ function viewOrders(box, parts, reqs, pos, re){
         <td class="small"><span class="pill ${r.status === 'ordered' ? 'acc' : r.source === 'link' ? 'warn' : poOf(r) ? 'ok' : ''}">${poOf(r) ? 'On PO ' + poOf(r).number + (poOf(r).cartName ? ' · ' + esc(poOf(r).cartName) : '') : poSt(r)}${r.ref ? ' · ' + esc(r.ref) : ''}</span>${r.cost ? ` ${cents(r.cost)}` : ''}</td><td class="r" style="white-space:nowrap">${poEditBtns(r)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     </div>
     ${can(2) || waiting.length ? `<div class="panel stack">${group('Waiting for Josh', waiting, 'Nothing waiting. The next order is built ' + nextOrderDay() + '.')}</div>` : ''}
-    <div class="panel"><details id="po-way" ${S.poWayOpen ? 'open' : ''}><summary style="cursor:pointer"><b>On the way</b> <span class="muted small">(${coming.length})</span></summary><div class="stack" style="margin-top:10px">${coming.map(card).join('') || '<p class="muted small" style="margin:0">Nothing on the way.</p>'}</div></details></div>
+    <div class="panel"><details id="po-way" ${S.poWayOpen ? 'open' : ''}><summary style="cursor:pointer"><b>On the way</b> <span class="muted small">(${coming.length})</span></summary><div class="stack" style="margin-top:10px">
+      ${coming.some(p => p.store === S.store) ? scanBox('po-scan', 'Unpacking? Scan each part here — each scan receives 1') : ''}${coming.map(card).join('') || '<p class="muted small" style="margin:0">Nothing on the way.</p>'}</div></details></div>
     ${done.length ? `<div class="panel"><details><summary style="cursor:pointer"><b>Received</b> <span class="muted small">(${done.length})</span></summary><div class="stack" style="margin-top:10px">${done.slice(0, 15).map(card).join('')}</div></details></div>` : ''}
   </div>`;
   $('#po-add').onclick = () => specialOrderSheet({forType: 'stock', store: S.store, forLabel: ''}, re);
@@ -8668,6 +8705,20 @@ function viewOrders(box, parts, reqs, pos, re){
   box.querySelectorAll('[data-rshort]').forEach(b => b.onclick = async () => { const [id, i] = b.dataset.rshort.split(':'); const po = pos.find(x => x.id === id); const l = po.lines[+i]; const miss = l.qty - (+l.received || 0);
     if (!confirm(`${l.name}: ${miss} never shipped on Sentrix #${po.orderNo || po.number}?\n\nThis closes ${miss === 1 ? 'it' : 'them'} on this order. ${l.requestIds?.length && !(+l.received) ? 'The special order goes back to Needed so the next order picks it up.' : 'It goes on the next order if the shelf is still below its desired quantity.'}`)) return;
     b.disabled = true; try { await Store.shortPOLine(S.user, S.store, id, +i, 'Not on the shipment'); toast(`${l.name}: closed. It goes on the next order.`); re(); } catch (e) { toast(e.message); b.disabled = false; } });
+  /* Dec 21 '26 (Sam): scan to receive. Each scan receives 1 of that part on the oldest open order line for it at this store. */
+  const pscan = box.querySelector('#po-scan');
+  if (pscan) { const way = box.querySelector('#po-way'); if (way && way.open) setTimeout(() => pscan.focus(), 50);
+    const recv1 = async p => {
+      const hit = coming.filter(po => po.store === S.store).sort((a, b) => String(a.orderedAt || a.at).localeCompare(String(b.orderedAt || b.at)))
+        .flatMap(po => po.lines.map((l, i) => ({po, l, i}))).find(x => (+x.l.received || 0) < x.l.qty && (x.l.partId === p.id || (!x.l.partId && (sxOne(parts, poLineTitle(x.l), x.l.pid) || {}).id === p.id)));
+      if (!hit) { toast(`${p.name} isn't on an open order here. Check the packing slip, or receive it by hand.`); return; }
+      try { await poAutoLink(hit.po, hit.i); await Store.receivePOLine(S.user, S.store, hit.po.id, hit.i, 1);
+        toast(`Received 1 × ${p.name} (Sentrix #${hit.po.orderNo || hit.po.number}) · ${(+hit.l.received || 0) + 1}/${hit.l.qty}`); S.poWayOpen = true; re(); }
+      catch (e) { toast(e.message); } };
+    pscan.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const code = pscan.value.trim(); pscan.value = ''; if (!code) return;
+      const p = partByCode(parts, code);
+      if (p) recv1(p); else { const pref = coming.filter(po => po.store === S.store).flatMap(po => po.lines.filter(l => (+l.received || 0) < l.qty && l.partId).map(l => parts.find(x => x.id === l.partId))).filter(Boolean);
+        linkCodeSheet(code, parts, [...new Set(pref)], np => { if (np) recv1(np); }); } }; }
   box.querySelectorAll('[data-plink]').forEach(sel => sel.onchange = async () => { const [id, i] = sel.dataset.plink.split(':'); try { await Store.linkPOLine(S.user, S.store, id, +i, sel.value); re(); } catch (e) { toast(e.message); } });
   box.querySelectorAll('[data-rall]').forEach(b => b.onclick = async () => { const po = pos.find(x => x.id === b.dataset.rall); b.disabled = true;
     try { for (let i = 0; i < po.lines.length; i++) { const l = po.lines[i]; const left = l.qty - (+l.received || 0); if (left > 0) { await poAutoLink(po, i); await Store.receivePOLine(S.user, S.store, po.id, i, left); } }
