@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797901444";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797909165";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -2896,21 +2896,38 @@ Close it anyway?`)) { e.target.value = t.status; return; }
     const used = [...new Set(t.partsUsed.filter(p => !p.defective && !p.rma).map(p => p.name))];
     const why = ['Old part from our earlier repair · still under Sentrix warranty', 'Special-order part not used on this ticket', 'Defective / failed', 'Wrong part'];
     sheet(`<div class="row" style="justify-content:space-between"><h3>Add to RMA · #${t.number}</h3><button data-close>Close</button></div>
-      <p class="small muted" style="margin:0">Any part from this ticket that goes back to Sentrix for credit: a special-order part we won't use, or the old part off a device we fixed before. It goes in the RMA bin. Shelf counts don't change (a shelf part that failed on this repair uses <b>Defective → RMA</b> next to it instead).</p>
+      <p class="small muted" style="margin:0">Any part from this ticket that goes back to Sentrix for credit: a special-order part we won't use, or the old part off a device we fixed before. It goes in the RMA bin. If a new part went in to replace it, pick it below so it comes off the shelf count (a shelf part already on this ticket that failed uses <b>Defective → RMA</b> next to it instead).</p>
       <div class="field"><label class="label" for="tr-n">Part</label><input id="tr-n" list="tr-dl" placeholder="iPhone 13 Pro LCD" autocomplete="off">
         <datalist id="tr-dl">${[...left.map(o => o.name), ...used, ...parts.map(p => p.name)].filter((v, i, a) => v && a.indexOf(v) === i).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
       ${left.length || used.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${left.map(o => `<button data-trq="${esc(o.name)}" data-tro="${o.id}" style="min-height:32px;padding:2px 10px;font-size:13px">${esc(o.name)} <span class="muted small">special order</span></button>`).join('')}${used.map(n => `<button data-trq="${esc(n)}" style="min-height:32px;padding:2px 10px;font-size:13px">${esc(n)}</button>`).join('')}</div>` : ''}
       <div class="field"><label class="label" for="tr-r">Why it's going back</label><input id="tr-r" list="tr-wl" autocomplete="off" placeholder="Old part from our earlier repair · still under Sentrix warranty"><datalist id="tr-wl">${why.map(w => `<option value="${esc(w)}">`).join('')}</datalist></div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${why.map(w => `<button data-trw="${esc(w)}" style="min-height:32px;padding:2px 10px;font-size:13px">${esc(w.split(' · ')[0])}</button>`).join('')}</div>
+      <div class="field" id="tr-repf" style="display:none"><label class="label" for="tr-rep">What went in instead (from our shelf)</label><select id="tr-rep"></select>
+        <div class="small muted" style="margin-top:4px">The part you put in comes off the ${STORES[t.store]} shelf count, so the count stays right. Pick "Nothing from our shelf" only if no new part was used.</div></div>
       <div class="err" id="tr-e" role="alert"></div><button class="primary" id="tr-go">Add to RMA and print label</button>`,
-    (L, close) => { let oid = null; const n = L.querySelector('#tr-n'), r = L.querySelector('#tr-r');
-      n.oninput = () => { oid = (left.find(o => o.name === n.value.trim()) || {}).id || null; };
-      L.querySelectorAll('[data-trq]').forEach(b => b.onclick = () => { n.value = b.dataset.trq; oid = b.dataset.tro || null; if (oid && !r.value) r.value = why[1]; });
-      L.querySelectorAll('[data-trw]').forEach(b => b.onclick = () => { r.value = b.dataset.trw; });
+    (L, close) => { let oid = null; const n = L.querySelector('#tr-n'), r = L.querySelector('#tr-r'), repF = L.querySelector('#tr-repf'), rep = L.querySelector('#tr-rep');
+      /* Dec 21 '26 (Sam, BV count): a rework's old part went to RMA but the NEW part put in never came off the shelf (#200429 13 Pro, #200497 17 Incell).
+         When the old part comes out of a device (earlier repair / failed), ask what went in instead and pull it from stock. */
+      const needsRep = () => !oid && /^(Old part|Defective)/i.test(r.value.trim());
+      const fillRep = () => { repF.style.display = needsRep() ? '' : 'none'; if (!needsRep()) return;
+        const nm = n.value.trim(), exact = parts.filter(p => p.name.toLowerCase() === nm.toLowerCase());
+        const cand = [...exact, ...partsFor(parts, t.device || nm, null, t.store, repairType(nm) || null).filter(p => !exact.includes(p))].slice(0, 12);
+        const sel = rep.value; rep.innerHTML = `<option value="">— pick the part you put in —</option>${cand.map(p => `<option value="${p.id}">${esc(p.name)} (${p.qty?.[t.store] ?? 0} on shelf)</option>`).join('')}<option value="none">Nothing from our shelf (no new part used)</option>`;
+        rep.value = [...rep.options].some(o => o.value === sel) && sel ? sel : (exact[0] && (exact[0].qty?.[t.store] || 0) > 0 ? exact[0].id : ''); };
+      n.oninput = () => { oid = (left.find(o => o.name === n.value.trim()) || {}).id || null; fillRep(); };
+      r.oninput = fillRep;
+      L.querySelectorAll('[data-trq]').forEach(b => b.onclick = () => { n.value = b.dataset.trq; oid = b.dataset.tro || null; if (oid && !r.value) r.value = why[1]; fillRep(); });
+      L.querySelectorAll('[data-trw]').forEach(b => b.onclick = () => { r.value = b.dataset.trw; fillRep(); });
       L.querySelector('#tr-go').onclick = async e => { const name = n.value.trim(), w = r.value.trim();
         if (!name) { L.querySelector('#tr-e').textContent = 'Type or pick the part.'; return; } if (!w) { L.querySelector('#tr-e').textContent = "Say why it's going back."; return; }
+        if (needsRep() && !rep.value) { L.querySelector('#tr-e').textContent = 'Pick the part you put in instead, or "Nothing from our shelf".'; return; }
         e.target.disabled = true;
-        try { await Store.rmaLoose(S.user, t.store, name, w, t.id, oid); close(); toast('In RMA'); binLabelSheet('RMA', {name, device: t.device, reason: w, ticket: t.number, store: t.store, by: S.user.id}); viewTicket(el); } catch (err) { L.querySelector('#tr-e').textContent = err.message; e.target.disabled = false; } }; }); };
+        try {
+          if (needsRep() && rep.value !== 'none') {   /* pulls the new part off the shelf onto this ticket and puts the old one on the RMA list, in one step */
+            await Store.useTicketPart(S.user, t.store, t.id, rep.value, {rma: true, reason: `${w} · old ${name} out`});
+            toast('In RMA · new part pulled from stock');
+          } else { await Store.rmaLoose(S.user, t.store, name, w, t.id, oid); toast('In RMA'); }
+          close(); binLabelSheet('RMA', {name, device: t.device, reason: w, ticket: t.number, store: t.store, by: S.user.id}); viewTicket(el); } catch (err) { L.querySelector('#tr-e').textContent = err.message; e.target.disabled = false; } }; }); };
   $('#t-refurb').onclick = () => { const where = ["Customer's original screen · still good", 'Removed during the repair', 'Old screen from our earlier repair', 'Other'];
     sheet(`<div class="row" style="justify-content:space-between"><h3>Add to refurb · #${t.number}</h3><button data-close>Close</button></div>
       <p class="small muted" style="margin:0">A screen from this ticket that goes in the refurb bin for credit. Shelf counts don't change.</p>
