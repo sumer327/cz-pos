@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1797909763";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798050708";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -324,12 +324,14 @@ const STATUSES = [
 ];
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 const CONDS = [['new','New'],['mint','Mint'],['used','Used'],['heavy','Heavy wear'],['glass','Glass/LCD broken'],['damaged','Damaged']];
-const IDLE_LOCK_MS = 30 * 60000;   /* lock after 30 minutes idle */
+const IDLE_LOCK_MS = 30 * 60000;   /* lock after 30 minutes idle (reps, techs) */
+const IDLE_LOCK_MGR_MS = 5 * 3600000;   /* managers and owner: 5 hours idle (Sam, Dec 23) */
+const idleMs = u => u && (RANK[u.role] || 0) >= 2 ? IDLE_LOCK_MGR_MS : IDLE_LOCK_MS;
 /* the login is shared by every POS tab on this computer: whoever is logged in, at which store, and when they last did something.
    Lock (or 30 minutes idle) in any tab locks them all. */
 const SESS_K = 'czpos-sess';
-const sessRead = () => { try { const s = JSON.parse(localStorage.getItem(SESS_K) || 'null'); return s && Date.now() - s.lastAct < IDLE_LOCK_MS ? s : null; } catch { return null; } };
-const sessWrite = () => { if (!S.user) return; try { localStorage.setItem(SESS_K, JSON.stringify({id: S.user.id, store: S.store, mode: Store.mode, pin: Store.pinFor ? Store.pinFor(S.user) || null : null, lastAct: S.lastAct})); } catch {} };
+const sessRead = () => { try { const s = JSON.parse(localStorage.getItem(SESS_K) || 'null'); return s && Date.now() - s.lastAct < (s.mgr ? IDLE_LOCK_MGR_MS : IDLE_LOCK_MS) ? s : null; } catch { return null; } };
+const sessWrite = () => { if (!S.user) return; try { localStorage.setItem(SESS_K, JSON.stringify({id: S.user.id, store: S.store, mode: Store.mode, pin: Store.pinFor ? Store.pinFor(S.user) || null : null, mgr: (RANK[S.user.role] || 0) >= 2, lastAct: S.lastAct})); } catch {} };
 const sessClear = () => { try { localStorage.removeItem(SESS_K); } catch {} };
 const COST_OPEN = true;   /* TEMPORARY (Nov 11): reps can enter device cost while the counted phones get filled in. Set false to lock again (and re-lock pos_update_device). */
 const GLASS = {regular: 29.99, privacy: 34.99, replace: 5, replaceTab: 10};   /* tempered glass: any model; lifetime warranty = $5 replacement */
@@ -1948,14 +1950,14 @@ async function renderLock(clear = true){
 let SESS_WROTE = 0;
 ['click','keydown','input'].forEach(ev => document.addEventListener(ev, () => { S.lastAct = Date.now(); if (S.user && S.lastAct - SESS_WROTE > 15000) { SESS_WROTE = S.lastAct; sessWrite(); } }, true));
 setInterval(() => { if (!S.user) return; const s = sessRead(); if (s && s.lastAct > S.lastAct) S.lastAct = s.lastAct;
-  if (!RSI.running && Date.now() - S.lastAct > IDLE_LOCK_MS && !$('#layer').innerHTML) { renderLock(); toast('Locked after 30 minutes idle'); } }, 5000);
+  if (!RSI.running && Date.now() - S.lastAct > idleMs(S.user) && !$('#layer').innerHTML) { const mg = idleMs(S.user) > IDLE_LOCK_MS; renderLock(); toast(mg ? 'Locked after 5 hours idle' : 'Locked after 30 minutes idle'); } }, 5000);
 
 /* POS help topics: used by the Help chat (offline answers + the AI's reference). Keep steps short, exact button names in **bold**. */
 const HELP_KB = [
  {t: 'Log in, clock in and lock the screen', k: 'login log in pin clock in clock out lock screen sign in start shift', s: [
   'Type your own 4-digit PIN on the lock screen. Never use someone else\'s.',
   'Tap **Clock in at [store]**. You can\'t buy devices until you\'re clocked in.',
-  'Stepping away? Tap your name (top right), then **🔒 Lock**. It also locks itself after 30 minutes idle.',
+  'Stepping away? Tap your name (top right), then **🔒 Lock**. It also locks itself after 30 minutes idle (5 hours for managers).',
   'End of shift: tap the green **Clocked in** button at the top, then **Clock out**. Forgot to clock in or out? Tell a manager: they fix it in Timesheets.']},
  {t: 'Find a customer, ticket, invoice or phone', k: 'search find look up customer phone number name ticket number invoice number receipt sale imei stock number barcode scan', s: [
   'Use the search box at the top of every screen.',
