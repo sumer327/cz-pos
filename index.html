@@ -306,7 +306,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798050708";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798050763";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1369,6 +1369,8 @@ const DemoStore = {
     if (b.action === 'rates') return {ok: true, test: true, rates: b.box === 'small' || b.box === 'medium' ? [{id: 'r1', service: b.box === 'small' ? 'Priority Mail (Small Flat Rate Box)' : 'Priority Mail (Medium Flat Rate Box)', amount: b.box === 'small' ? 10.2 : 17.1, days: 2}] : [{id: 'r2', service: 'Ground Advantage', amount: 8.4, days: 4}, {id: 'r3', service: 'Priority Mail', amount: 11.9, days: 2}]};
     if (b.action === 'buy') return {ok: true, test: true, tracking: '9400100000000000000000', labelUrl: '', shippoTx: 'demo', pdf: '', paypal: b.paypalTxn ? {ok: true} : null};
     return {ok: true}; },
+  async shipVoidLabel(body){ return {ok: true, status: 'QUEUED', refund: 'demo'}; },
+  async shipVoid(emp, store, id, refund){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {status: 'pull', tracking: null, labelAt: null, labelUrl: null, shippoTx: null, labelCost: null, paypalTrackedAt: null, swappaPostedAt: null}); this.save(d); return s; },
   async shipLabel(emp, store, id, info){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {status: 'label', tracking: info.tracking, labelAt: now(), labelBy: emp.id, shipTo: info.shipTo, service: info.service, labelCost: info.cost, labelUrl: info.labelUrl, paypalTxn: info.paypalTxn || s.paypalTxn, paypalTrackedAt: info.paypalOk ? now() : null, paypalError: info.paypalOk ? null : info.paypalError || null, buyer: s.buyer || info.shipTo?.name || ''}); this.save(d); return s; },
   async shipPaypalAddr(emp, store, id, p){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {paypalTo: p.to, paypalPayer: p.payer, shipTo: p.to, buyer: p.to?.name || p.payer, addrState: 'ok', addrNote: null}); this.save(d); return s; },
   async shipSale(emp, store, id, sale){ const d = this.db(); const s = d.ships.find(x => x.id === id); Object.assign(s, {swappaSale: String(sale).toUpperCase(), addrState: 'sale'}); this.save(d); return s; },
@@ -1710,6 +1712,8 @@ const LiveStore = {
   async swappaSkip(emp, store, id, reason){ return this.rpc('pos_swappa_skip', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason || null}); },
   async ppEmails(){ const {data, error} = await this.sb.from('paypal_payments_v').select('*').gt('at', new Date(Date.now() - 21 * 864e5).toISOString()).order('at', {ascending: false}).limit(60); if (error) throw error; return data || []; },
   async ship(body){ const {data, error} = await this.sb.functions.invoke('ship', {body}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
+  async shipVoidLabel(body){ const {data, error} = await this.sb.functions.invoke('ship-void', {body}); if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); } if (data?.error) throw new Error(data.error); return data; },
+  async shipVoid(emp, store, id, refund){ return this.rpc('pos_ship_void', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_refund: refund || ''}); },
   async shipLabel(emp, store, id, info){ return this.rpc('pos_ship_label', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_info: info}); },
   /* Dec 6 '26 (Sam): the address comes only from the sale's own PayPal payment (ID read off the Swappa sale page) */
   async shipPaypalAddr(emp, store, id, p){ return this.rpc('pos_ship_paypal_addr', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_txn: p.id, p_to: p.to, p_payer: p.payer || '', p_email: p.email || '', p_amount: p.amount || null}); },
@@ -7930,7 +7934,7 @@ async function viewSwappa(el){
           : x.addrState === 'mismatch' ? `<button class="primary" data-shipaddr="${x.id}" ${btn}>Check address</button>`
           : x.addrState === 'paypal' ? `<button data-shipaddr="${x.id}" ${btn}>Check PayPal now</button>`
           : !x.swappaSale ? `<button class="primary" data-shipaddr="${x.id}" ${btn}>Add Swappa sale #</button>` : `<button data-shipaddr="${x.id}" ${btn}>Why can't I ship?</button>`)
-        : `${x.labelUrl ? `<a class="small" href="${esc(x.labelUrl)}" target="_blank" rel="noopener">Label PDF</a> ` : ''}${x.tracking && (x.labelBy || x.paypalTxn) && !x.paypalTrackedAt ? `<button data-pptrack="${x.id}" ${btn}>Send to PayPal</button> ` : ''}<button class="primary" data-shipped="${x.id}" ${btn}>Shipped</button>`}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Nothing waiting to ship.</td></tr>'}
+        : `${x.labelUrl ? `<a class="small" href="${esc(x.labelUrl)}" target="_blank" rel="noopener">Label PDF</a> ` : ''}${x.tracking && (x.labelBy || x.paypalTxn) && !x.paypalTrackedAt ? `<button data-pptrack="${x.id}" ${btn}>Send to PayPal</button> ` : ''}${x.status === 'label' && can(2) ? `<button data-shipvoid="${x.id}" ${btn} title="Wrong box or address: void this label and print a new one">Void label</button> ` : ''}<button class="primary" data-shipped="${x.id}" ${btn}>Shipped</button>`}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Nothing waiting to ship.</td></tr>'}
     </tbody></table></div>`;
   const shippedAll = ships.filter(x => x.status === 'shipped' && inS(x.store)).sort((a, b) => new Date(b.shippedAt || b.labelAt || b.at) - new Date(a.shippedAt || a.labelAt || a.at));
   const trackUrl = t => { t = String(t || '').replace(/\s/g, ''); return /^1Z/i.test(t) ? 'https://www.ups.com/track?tracknum=' + t : /^\d{12}$|^\d{15}$/.test(t) ? 'https://www.fedex.com/fedextrack/?trknbr=' + t : 'https://tools.usps.com/go/TrackConfirmAction?tLabels=' + t; };
@@ -8030,6 +8034,15 @@ async function viewSwappa(el){
     (L, close) => L.querySelector('#pk-go').onclick = async () => { const t = L.querySelector('#pk-t').value.trim(); if (!t) return; await Store.updateShip(S.user, S.store, b.dataset.packed, {status: 'label', tracking: t}); close(); again(); }));
   el.querySelectorAll('[data-shipped]').forEach(b => b.onclick = async () => { await Store.updateShip(S.user, S.store, b.dataset.shipped, {status: 'shipped'}); toast('Marked shipped'); again(); });
   el.querySelectorAll('[data-shiplbl]').forEach(b => b.onclick = () => { const x = myShips.find(y => y.id === b.dataset.shiplbl); shipLabelSheet(x, all.find(d => d.id === x.deviceId), again); });
+  /* Dec 23 '26 (Sam): void a printed label (wrong box, wrong service) right from the Ship screen. Managers only. */
+  el.querySelectorAll('[data-shipvoid]').forEach(b => b.onclick = async () => { const x = myShips.find(y => y.id === b.dataset.shipvoid); if (!x) return;
+    if (!confirm(`Void the label for ${x.label}?\n\nTracking ${x.tracking || '?'}${x.labelCost ? ' · $' + x.labelCost : ''}\n\nThrow the printed label away. The postage comes back to the Shippo balance once USPS confirms it was never scanned. The sale goes back to Pull and pack so you can print a new label.`)) return;
+    b.disabled = true;
+    try { let ref = '';
+      if (x.shippoTx && x.shippoTx !== 'demo') { const r = await Store.shipVoidLabel({shippoTx: x.shippoTx, test: !SHIP_LIVE}); ref = r.status || ''; }
+      await Store.shipVoid(S.user, S.store, x.id, ref);
+      toast(x.shippoTx ? 'Label voided. Print the new one with Ship · print label.' : 'Back on Pull and pack. This label had no Shippo ID: void it in Shippo too.'); again(); }
+    catch (e) { toast(e.message); b.disabled = false; } });
   el.querySelectorAll('[data-shipdv]').forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); const d = all.find(v => v.id === a.dataset.shipdv); if (d) deviceSheet(d, again); });
   el.querySelectorAll('[data-shipaddr]').forEach(b => b.onclick = () => { const x = myShips.find(y => y.id === b.dataset.shipaddr); shipAddrSheet(x, all.find(d => d.id === x.deviceId), again); });
   el.querySelectorAll('[data-pptrack]').forEach(b => b.onclick = async () => { const x = myShips.find(y => y.id === b.dataset.pptrack); const txn = x.saleTxn || x.paypalTxn;
