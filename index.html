@@ -312,7 +312,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798305573";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798315136";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -3422,13 +3422,14 @@ function printIntake(t, c){
 /* DYMO LabelWriter 450, 3.5 × 1.1 in label stuck on the device: ticket #, customer, phone, device, issue, barcode (scan it into search to open the ticket) */
 function printTicketLabel(t, c){
   const L = LABELS['30252'];
+  const d10 = v => String(v || '').replace(/\D/g, '').slice(-10), cb = d10(t.callback) && d10(t.callback) !== d10(c?.phone) ? t.callback : '';   /* Dec 26 '26 (Sam): call-back number on the label, when there is one */
   printHTML('Ticket ' + t.number, `<div class="t"><span>CELLULAR ZONE · ${esc(STORES[t.store] || t.store)}</span><b>#${t.number}</b></div>
-    <div class="m">${esc(c?.name || 'Walk-in')} · ${esc(fmtPhone(c?.phone))}</div>
+    ${cb ? `<div class="m two"><span>${esc(c?.name || 'Walk-in')}</span><span class="ph">${esc(fmtPhone(c?.phone))}</span></div><div class="m cb">CB# ${esc(fmtPhone(cb))}</div>` : `<div class="m">${esc(c?.name || 'Walk-in')} · ${esc(fmtPhone(c?.phone))}</div>`}
     <div class="iss">${t.device ? `<span class="dv">${esc(t.device)}</span>${t.subject ? ' · ' : ''}` : ''}${esc((t.subject || '').slice(0, 70))}</div>
     <div class="t s"><span>In ${fmtDate(t.createdAt)}${t.passcode && t.passcode !== 'None' ? ` · <b class="pc">PC: ${esc(isPattern(t.passcode) ? 'pattern ' + patSeq(t.passcode).join('') : t.passcode)}</b>` : t.passcode === 'None' ? ' · No passcode' : ''}</span><span style="white-space:nowrap">${t.techId ? esc(staffName(t.techId).split(' ')[0]) : ''}</span></div>
     <div class="bc">${barcodeSVG(t.number, 18)}</div>`,
     `@page{size:${L.w} ${L.h};margin:0}*{box-sizing:border-box}html,body{margin:0}body{width:${L.w};height:${L.h};padding:${L.pad};font:600 8.5px/1.15 Arial,Helvetica,sans-serif;color:#000;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
-     .t{display:flex;justify-content:space-between;gap:4px}.t b{font-size:12px}.m{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.s{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.iss{font-size:12.5px;font-weight:800;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.iss .dv{font-size:10px;font-weight:600}.bc svg{width:100%;height:18px;display:block}.pc{font-size:10px;font-weight:800}`);
+     .t{display:flex;justify-content:space-between;gap:4px}.t b{font-size:12px}.m{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.s{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.iss{font-size:12.5px;font-weight:800;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.iss .dv{font-size:10px;font-weight:600}.bc svg{width:100%;height:${cb ? 14 : 18}px;display:block}.pc{font-size:10px;font-weight:800}.two{display:flex;justify-content:space-between;gap:6px}.two span:first-child{overflow:hidden;text-overflow:ellipsis}.two .ph{font-weight:600;font-size:10px;flex:none}.cb{font-size:12px}`);
 }
 /* after a payment, or from an invoice: print / text / email the receipt */
 const REVIEW_TEXT = 'Thank you for your business! Keep us in mind if you need to BUY, SELL, or REPAIR any electronic :) https://cellularzonesa.com/customer-review/';
