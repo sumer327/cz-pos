@@ -312,7 +312,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798303150";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798303847";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -2156,6 +2156,7 @@ const HELP_KB = [
  {t: 'Tech board', k: 'tech board lineup queue order priority pickup time waiting tech dashboard resolved today notes', s: [
   'Tap **Tech board**. Pick the tech at the top (techs see their own).',
   'Lineup = New, In progress and Board level tickets, in order. Use **↑ ↓** or **Move to top**.',
+  '**🕒 Due soonest first** sorts by pickup time: waiting customers, then late and soonest, then tickets with no time. **Lineup order** goes back to the order the front set.',
   '**Due time**: shown on every card (green = on time, yellow = under 2 hours, red = late or waiting). Tap it to set or change it. "Customer is waiting now" jumps it to the top.',
   'Under the lineup, **Resolved / waiting on customer today** lists today\'s finished tickets: tap **Open · add notes** to write what you did.']},
  {t: 'Tickets list: sort and filter', k: 'tickets list sort column filter status my tickets', s: [
@@ -5881,8 +5882,11 @@ async function viewTechboard(el){
   const [all, devs, custs] = await Promise.all([Store.tickets(), Store.devices(), Store.customers()]); const C = custById(custs);
   const UN = S.tbTech === 'unassigned'; const mine = x => S.tbTech === 'all' || (UN ? !x.techId : x.techId === S.tbTech);
   const ord = (a, b) => (a.waiting ? 0 : 1) - (b.waiting ? 0 : 1) || (a.queuePos ?? 9999) - (b.queuePos ?? 9999) || (a.dueAt ? new Date(a.dueAt) : Infinity) - (b.dueAt ? new Date(b.dueAt) : Infinity) || new Date(a.createdAt) - new Date(b.createdAt);
+  /* Dec 26 '26 (Sam): sort by due time, soonest first: waiting customers, then late / soonest, then no time set. Remembered on this computer; the lineup order itself isn't changed. */
+  const byDue = ls.get('czpos-tbsort', '') === 'due';
+  const dueOrd = (a, b) => (a.waiting ? 0 : 1) - (b.waiting ? 0 : 1) || (a.dueAt ? new Date(a.dueAt).getTime() : 9e15) - (b.dueAt ? new Date(b.dueAt).getTime() : 9e15) || ord(a, b);
   const open = all.filter(t => t.store === S.store && TB_ST.includes(t.status));
-  const line = open.filter(mine).sort(ord); const unas = S.tbTech === 'all' || UN ? [] : open.filter(t => !t.techId).sort(ord);
+  const line = open.filter(mine).sort(byDue ? dueOrd : ord); const unas = S.tbTech === 'all' || UN ? [] : open.filter(t => !t.techId).sort(byDue ? dueOrd : ord);
   const parts = all.filter(t => t.store === S.store && ['parts', 'order'].includes(t.status) && mine(t)).length;
   /* resolved today: so a tech can go back in and add notes after closing it */
   const today0 = new Date(); today0.setHours(0, 0, 0, 0);
@@ -5904,7 +5908,7 @@ async function viewTechboard(el){
   const card = (t, i, n) => { const c = C[t.customerId] || {}; const rf = (t.charges || []).some(x => x.refurb);
     return `<div class="panel" style="padding:12px;display:flex;gap:12px;align-items:flex-start;${t.waiting ? 'border:2px solid var(--bad)' : ''}">
       <div class="stack" style="gap:4px;align-items:center;flex:none"><b class="num" style="font-size:22px">${i + 1}</b>
-        <button data-mv="${t.id}:-1" ${i ? '' : 'disabled'} aria-label="Move up" style="min-height:32px;padding:2px 10px">↑</button><button data-mv="${t.id}:1" ${i < n - 1 ? '' : 'disabled'} aria-label="Move down" style="min-height:32px;padding:2px 10px">↓</button></div>
+        ${byDue ? '' : `<button data-mv="${t.id}:-1" ${i ? '' : 'disabled'} aria-label="Move up" style="min-height:32px;padding:2px 10px">↑</button><button data-mv="${t.id}:1" ${i < n - 1 ? '' : 'disabled'} aria-label="Move down" style="min-height:32px;padding:2px 10px">↓</button>`}</div>
       <div class="stack" style="gap:6px;flex:1;min-width:0">
         <div class="row" style="justify-content:space-between;gap:8px"><span><a data-tk="${t.id}" style="color:var(--accent);cursor:pointer;font-weight:700">#${t.number}</a> <b>${esc(t.device || '')}</b></span></div>
         ${dueBar(t)}
@@ -5915,7 +5919,7 @@ async function viewTechboard(el){
           <select data-st="${t.id}" aria-label="Status" style="width:auto;min-height:36px">${TSTATUS.filter(([k]) => k !== 'resolved' /* Dec 11 (Isaac): all statuses; Resolved stays at checkout */).map(([k, l]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
           ${S.tbTech === 'all' || UN ? `<select data-as="${t.id}" aria-label="Tech" style="width:auto;min-height:36px"><option value="">Unassigned</option>${techOpts(t.techId)}</select>` : ''}
           ${t.passcode && t.passcode !== 'None' ? `<button data-pc="${t.id}" style="min-height:36px;padding:2px 10px">Passcode</button>` : ''}
-          <button data-top="${t.id}" ${i ? '' : 'disabled'} style="min-height:36px;padding:2px 10px">Move to top</button>
+          ${byDue ? '' : `<button data-top="${t.id}" ${i ? '' : 'disabled'} style="min-height:36px;padding:2px 10px">Move to top</button>`}
           <button data-tk="${t.id}" class="primary" style="min-height:36px;padding:2px 12px">Open · notes</button></div></div></div>`; };
   const dcard = (d, i, n) => `<div class="panel" style="padding:12px;display:flex;gap:12px;align-items:flex-start">
       <div class="stack" style="gap:4px;align-items:center;flex:none"><b class="num" style="font-size:20px">${i + 1}</b>
@@ -5929,6 +5933,7 @@ async function viewTechboard(el){
     <div class="statusbar" role="group" aria-label="Tech">${[['all', 'Everyone'], ...techs.map(e => [e.id, e.name]), ['unassigned', 'Unassigned']].map(([k, l]) => `<button data-tt="${k}" aria-pressed="${S.tbTech === k}">${esc(l)}</button>`).join('')}</div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr));align-items:start">
       <div class="stack"><h3>Repair lineup · ${line.length}${parts ? ` <span class="small muted">(+${parts} waiting for parts)</span>` : ''}</h3>
+        <div class="statusbar" role="group" aria-label="Sort the lineup"><button data-tbs="due" aria-pressed="${byDue}">🕒 Due soonest first</button><button data-tbs="" aria-pressed="${!byDue}">Lineup order</button></div>
         ${line.map((t, i) => card(t, i, line.length)).join('') || '<p class="muted">Nothing in the lineup. 🎉</p>'}
         ${unas.length ? `<h3 style="margin-top:8px">Unassigned · ${unas.length}</h3>${unas.map(t => `<div class="panel row" style="padding:10px;justify-content:space-between;gap:8px"><span><a data-tk="${t.id}" style="color:var(--accent);cursor:pointer;font-weight:700">#${t.number}</a> ${esc(t.device || '')} · ${esc(t.subject || '')}</span><span class="row" style="gap:6px">${due(t)}<button data-take="${t.id}" style="min-height:34px">Take it</button></span></div>`).join('')}` : ''}
         <h3 style="margin-top:8px">Resolved / waiting on customer today · ${doneToday.length}</h3>
@@ -5941,6 +5946,7 @@ async function viewTechboard(el){
     </div></div>`;
   const re = () => viewTechboard(el);
   $('#tb-ref').onclick = re;
+  el.querySelectorAll('[data-tbs]').forEach(b => b.onclick = () => { ls.set('czpos-tbsort', b.dataset.tbs); re(); });
   el.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => { S.tbTech = b.dataset.tt; re(); });
   el.querySelectorAll('[data-tk]').forEach(a => a.onclick = () => go('ticket', {ticketId: a.dataset.tk}));
   el.querySelectorAll('[data-dv]').forEach(a => a.onclick = () => go('repair', {deviceId: a.dataset.dv}));
