@@ -309,7 +309,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798262159";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798263366";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -469,7 +469,7 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 const now = () => new Date().toISOString();
 const dayKey = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth()+1).padStart(2,'0') + '-' + String(x.getDate()).padStart(2,'0'); };
 const fmtTime = d => d ? new Date(d).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}) : '—';
-const fmtDate = d => new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const fmtDate = d => new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric', year: 'numeric'});
 const hrs = ms => (ms/3600000);
 const fmtH = h => h.toFixed(2);
 const daysOld = d => Math.floor((Date.now() - new Date(d)) / 86400000);
@@ -2484,7 +2484,7 @@ S.tf = {status: 'open', store: 'mine', mine: false};
    A booked appointment is a ticket in "Scheduled" with an appointment time (apptAt). Website widget bookings land here automatically.
    Customer shows up → "Customer's here" moves it to New, and it's a normal ticket from there. */
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-const apptText = at => at ? new Date(at).toLocaleString('en-US', {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : '';
+const apptText = at => at ? new Date(at).toLocaleString('en-US', {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'}) : '';
 const apptTime = at => new Date(at).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'});
 /* 30-minute slots in store hours (Mon–Sat 10–8, Sun 11–6); last slot an hour before close */
 const apptSlots = day => { const open = day.getDay() === 0 ? 11 : 10, last = day.getDay() === 0 ? 17 : 19, out = [];
@@ -2496,7 +2496,7 @@ function apptPicker(title, cur, onPick){
   sheet(`<div class="row" style="justify-content:space-between"><h3>${esc(title)}</h3><button data-close>Close</button></div><div id="ap-body"></div>`, (S2, close) => {
     const draw = () => { const day = days.find(d => dk(d) === P.day) || days[0]; const nowM = new Date().getHours() * 60 + new Date().getMinutes();
       const slots = apptSlots(day).filter(([h, m]) => !sameDay(day, new Date()) || h * 60 + m > nowM);
-      S2.querySelector('#ap-body').innerHTML = `<div class="field"><label class="label" for="ap-day">Day</label><select id="ap-day">${days.map(d => `<option value="${dk(d)}" ${dk(d) === P.day ? 'selected' : ''}>${sameDay(d, new Date()) ? 'Today · ' : ''}${d.toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'})}</option>`).join('')}</select></div>
+      S2.querySelector('#ap-body').innerHTML = `<div class="field"><label class="label" for="ap-day">Day</label><select id="ap-day">${days.map(d => `<option value="${dk(d)}" ${dk(d) === P.day ? 'selected' : ''}>${sameDay(d, new Date()) ? 'Today · ' : ''}${d.toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'})}</option>`).join('')}</select></div>
         <span class="label">Time</span><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px">${slots.map(([h, m]) => `<button data-ap="${h}:${m}" aria-pressed="${P.t === `${h}:${m}`}" style="min-height:44px">${(h % 12) || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}</button>`).join('') || '<span class="muted small">No times left today. Pick another day.</span>'}</div>
         <span class="small muted">Double booking is fine: most repairs are quick.</span>`;
       S2.querySelector('#ap-day').onchange = e => { P.day = e.target.value; P.t = ''; draw(); };
@@ -2525,10 +2525,10 @@ async function viewAppts(el){
     <div class="row" style="justify-content:space-between"><div><h2>Appointments</h2><p class="muted small" style="margin:0">Website bookings show up here on their own. When the customer walks in, tap <b>Customer's here</b> and it becomes a normal ticket.</p></div>
       <div class="row">${can(3) ? `<select id="ap-st" aria-label="Store" style="width:auto"><option value="mine">${STORES[S.store]}</option><option value="all">All stores</option>${Object.entries(STORES).filter(([k]) => k !== S.store).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>` : ''}
         <button class="primary" id="ap-new">+ Book appointment</button></div></div>
-    <div class="row" style="gap:8px;align-items:center"><button id="ap-prev" ${A.off <= 0 ? 'disabled' : ''}>◀</button><b>${days[0].toLocaleDateString('en-US', {month: 'short', day: 'numeric'})} – ${days[6].toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</b><button id="ap-next">▶</button>${A.off ? '<button id="ap-today">This week</button>' : ''}<span class="small muted">${list.filter(t => t.status === 'scheduled').length} booked</span></div>
+    <div class="row" style="gap:8px;align-items:center"><button id="ap-prev" ${A.off <= 0 ? 'disabled' : ''}>◀</button><b>${days[0].toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})} – ${days[6].toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}</b><button id="ap-next">▶</button>${A.off ? '<button id="ap-today">This week</button>' : ''}<span class="small muted">${list.filter(t => t.status === 'scheduled').length} booked</span></div>
     ${noTime.length ? `<div class="banner warn small">${noTime.length} ticket${noTime.length === 1 ? ' is' : 's are'} in Scheduled with no appointment time: ${noTime.slice(0, 8).map(t => `<a data-ot="${t.id}" style="color:var(--accent);cursor:pointer">#${t.number}</a>`).join(', ')}. Open ${noTime.length === 1 ? 'it' : 'them'} and set the time.</div>` : ''}
     ${days.map(d => { const items = list.filter(t => sameDay(new Date(t.apptAt), d)); const today = sameDay(d, new Date());
-      return `<div class="stack" style="gap:6px"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${today ? 'Today · ' : ''}${d.toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'})} <span class="small muted" style="font-weight:400">${items.length ? `· ${items.length}` : ''}</span></h3><button data-bk="${d.toISOString()}" style="min-height:32px;padding:2px 10px">+ Book</button></div>
+      return `<div class="stack" style="gap:6px"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${today ? 'Today · ' : ''}${d.toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'})} <span class="small muted" style="font-weight:400">${items.length ? `· ${items.length}` : ''}</span></h3><button data-bk="${d.toISOString()}" style="min-height:32px;padding:2px 10px">+ Book</button></div>
         ${items.map(card).join('') || '<div class="small muted" style="padding:0 4px">Nothing booked.</div>'}</div>`; }).join('')}
   </div>`;
   $('#ap-st') && ($('#ap-st').value = A.store, $('#ap-st').onchange = e => { A.store = e.target.value; viewAppts(el); });
@@ -2670,7 +2670,7 @@ async function viewTicket(el){
           ${t.bh || t.bhSkip || bhAtCheckin(t.device, t.issue) ? `<dt>Battery health</dt><dd>${t.bh ? `<b>BH ${t.bh}%</b>` : t.bhSkip ? `<span class="muted">${t.bhSkip === 'N/A' ? 'N/A' : "Couldn't read: " + esc(t.bhSkip)}</span>` : needsBH(t) ? '<span class="pill bad">Needed before resolving</span>' : '<span class="muted">—</span>'}
             ${t.status !== 'resolved' ? '<button id="t-bh" style="min-height:30px;padding:2px 8px;margin-left:6px">Record</button>' : ''}</dd>` : ''}
           <dt>Store</dt><dd>${STORES[t.store]}</dd>
-          <dt>Checked in</dt><dd>${new Date(t.createdAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} by ${esc(staffName(t.by))}</dd>
+          <dt>Checked in</dt><dd>${new Date(t.createdAt).toLocaleString('en-US',{month:'short',day:'numeric', year: 'numeric',hour:'numeric',minute:'2-digit'})} by ${esc(staffName(t.by))}</dd>
         </dl>
         ${t.status !== 'resolved' ? `<div class="row"><button id="t-label">Print label</button><button id="t-intake">Print intake receipt</button><button id="t-editd">Edit details</button><button class="primary" id="t-pay">${t.type === 'rework' && !due.length && !tInv.length ? 'Close rework (no charge)' : drafts.length && !due.length ? `Open invoice #${drafts[0].number} · ${cents(owed)}` : due.length || rsUnpaid.length ? 'Make invoice · ' + cents(dueSum + owed) : tInv.length ? 'Close ticket (paid)' : 'Make invoice'}</button><button id="t-due2">${dueText(t) ? 'Pickup: ' + esc(dueText(t)) : 'Set pickup time'}</button>${t.status !== 'customer' ? '<button id="t-ready">Ready for pickup</button>' : ''}</div>` : `<div class="row">${t.invoiceId ? '<span class="pill ok">Paid and resolved</span>' : ''}<button id="t-intake">Print intake receipt</button><button id="t-rework">Customer came back: open rework</button></div>`}
         ${reworks.length ? `<div class="small">Reworks: ${reworks.map(r => `<a data-goto="${r.id}" style="color:var(--accent);cursor:pointer">#${r.number}</a> ${stPill(r.status)}`).join(' ')}</div>` : ''}
@@ -2685,7 +2685,7 @@ async function viewTicket(el){
         ${(parent.charges || []).length ? `<div class="tbl"><table><tbody>${parent.charges.map(x => `<tr><td>${esc(x.desc)}<div class="small muted">${esc(x.cat || '')} · ${fmtDate(x.at)}</div></td><td class="r num">${cents(x.price)}</td><td class="r">${x.invoiceId ? `<span class="pill ok">Paid · #${esc(x.invoiceNo)}</span>` : '<span class="pill bad">Unpaid</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}
         ${pInv.length ? `<div class="small stack" style="gap:2px"><span class="label">Invoices on #${parent.number}</span>${pInv.map(i => `<span class="row" style="justify-content:space-between;gap:8px"><span class="num">#${i.number} · ${cents(i.total)}${i.payment ? ' · ' + esc(i.payment) : ''} · ${fmtDate(i.at)}${(i.lines || []).length ? ' · ' + esc(i.lines.map(l => l.desc).join(', ')) : ''}</span><button data-rcpt="${i.id}" style="min-height:30px;padding:2px 10px;flex:none">Receipt</button></span>`).join('')}</div>` : !(parent.charges || []).length ? '<span class="small muted">No charges or invoices on the original.</span>' : ''}
         ${(() => { const pn = (parent.comments || []).filter(m => !m.sys && !/^Customer came back/i.test(m.text || '') && String(m.text || '').trim());
-          return pn.length ? `<div class="stack" style="gap:6px"><span class="label">Notes on #${parent.number} (${pn.length})</span>${pn.map(m => `<div style="border:1px solid var(--line);border-radius:var(--r);padding:6px 10px"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'RepairShopr'))} · ${new Date(m.at).toLocaleString('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}</div><div style="white-space:pre-wrap">${esc(m.text)}</div></div>`).join('')}</div>`
+          return pn.length ? `<div class="stack" style="gap:6px"><span class="label">Notes on #${parent.number} (${pn.length})</span>${pn.map(m => `<div style="border:1px solid var(--line);border-radius:var(--r);padding:6px 10px"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'RepairShopr'))} · ${new Date(m.at).toLocaleString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'})}</div><div style="white-space:pre-wrap">${esc(m.text)}</div></div>`).join('')}</div>`
             : `<span class="small muted">No notes were written on #${parent.number}.</span>`; })()}
         <span class="small muted">These notes are also copied into this ticket's history (marked "From #${parent.number}"). Add new notes and charges here on the rework.</span>
       </div>` : ''}
@@ -2731,7 +2731,7 @@ async function viewTicket(el){
       <div id="t-photo-prev" class="row" style="gap:6px;flex-wrap:wrap"></div>
       <span class="label">Earlier notes</span>
       ${pullNow ? '<div class="small muted" id="t-rsnotes">Loading the notes from RepairShopr…</div>' : t.rsId && !t.comments.length ? '<div class="small muted">RepairShopr has no notes on this ticket.</div>' : ''}
-      <div class="timeline" style="max-height:440px;overflow:auto">${t.comments.filter(m => !isActivity(m)).map(m => `<div class="c ${m.pub ? 'pub' : ''}"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'RepairShopr'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}${m.pub ? ' · <b style="color:var(--accent)">to customer</b>' : ''}${!m.sys && !m.pub && m.id && (m.who === S.user?.id || can(2)) ? ` · <button type="button" data-cdel="${esc(m.id)}" class="small" style="min-height:0;padding:0 6px;border:0;background:none;color:var(--muted);text-decoration:underline">Delete</button>` : ''}</div>${m.text ? `<div${m.sys ? ' class="muted"' : ''}>${esc(m.text)}</div>` : ''}${Array.isArray(m.photos) && m.photos.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">${m.photos.map(ph => `<a data-tph="${esc(ph)}" target="_blank" rel="noopener" style="display:block;width:84px;height:84px;border-radius:8px;overflow:hidden;background:var(--soft,#eee)"><img alt="Ticket photo" style="width:100%;height:100%;object-fit:cover"></a>`).join('') || '<div class="small muted">No notes yet.</div>'}</div>` : ''}</div>`).join('')}</div>
+      <div class="timeline" style="max-height:440px;overflow:auto">${t.comments.filter(m => !isActivity(m)).map(m => `<div class="c ${m.pub ? 'pub' : ''}"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'RepairShopr'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric', year: 'numeric',hour:'numeric',minute:'2-digit'})}${m.pub ? ' · <b style="color:var(--accent)">to customer</b>' : ''}${!m.sys && !m.pub && m.id && (m.who === S.user?.id || can(2)) ? ` · <button type="button" data-cdel="${esc(m.id)}" class="small" style="min-height:0;padding:0 6px;border:0;background:none;color:var(--muted);text-decoration:underline">Delete</button>` : ''}</div>${m.text ? `<div${m.sys ? ' class="muted"' : ''}>${esc(m.text)}</div>` : ''}${Array.isArray(m.photos) && m.photos.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">${m.photos.map(ph => `<a data-tph="${esc(ph)}" target="_blank" rel="noopener" style="display:block;width:84px;height:84px;border-radius:8px;overflow:hidden;background:var(--soft,#eee)"><img alt="Ticket photo" style="width:100%;height:100%;object-fit:cover"></a>`).join('') || '<div class="small muted">No notes yet.</div>'}</div>` : ''}</div>`).join('')}</div>
     </div>
     <div class="panel stack">
       <h3>Communication to customer</h3>
@@ -2757,7 +2757,7 @@ Cellular Zone ${esc(STORES[t.store] || '')}</textarea>
     </div>
     <div class="panel stack">
       <details id="t-act"><summary style="cursor:pointer"><b>Activity log</b> <span class="muted small">(${t.comments.filter(isActivity).length}) status, tech, parts, charges, payments</span></summary>
-      <div class="timeline" style="max-height:440px;overflow:auto;margin-top:10px">${t.comments.filter(isActivity).map(m => `<div class="c"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'POS'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</div><div>${esc(m.text || '')}</div></div>`).join('') || '<div class="small muted">Nothing yet.</div>'}</div></details>
+      <div class="timeline" style="max-height:440px;overflow:auto;margin-top:10px">${t.comments.filter(isActivity).map(m => `<div class="c"><div class="small muted">${esc(m.who ? staffName(m.who) : (m.by || 'POS'))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric', year: 'numeric',hour:'numeric',minute:'2-digit'})}</div><div>${esc(m.text || '')}</div></div>`).join('') || '<div class="small muted">Nothing yet.</div>'}</div></details>
     </div>
     </div>
   </div>`;
@@ -3650,7 +3650,7 @@ function estimateHTML(e, c){
 /* Dec 20 (Roland): email an estimate. Same GoHighLevel email path as receipts; the estimate records when, to whom and by whom. */
 const fillerEmail = em => { const [u, d = ''] = String(em || '').toLowerCase().trim().split('@');
   return ['no', 'none', 'noemail', 'na', 'n/a', 'nomail', 'noname', 'test', 'x', 'xx', 'xxx', 'customer', 'na.na'].includes(u) || /noemail|nomail/.test(u) || /^(none|no)\./.test(d) || /(^|\.)example\.com$/.test(d) || /cellularzone/.test(d); };
-const estSentLine = x => x?.emailedAt ? `Emailed to ${esc(x.emailedTo || '')} · ${new Date(x.emailedAt).toLocaleString('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}${x.emailedBy && staffName(x.emailedBy) !== '—' ? ' · ' + esc(staffName(x.emailedBy)) : ''}` : '';
+const estSentLine = x => x?.emailedAt ? `Emailed to ${esc(x.emailedTo || '')} · ${new Date(x.emailedAt).toLocaleString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'})}${x.emailedBy && staffName(x.emailedBy) !== '—' ? ' · ' + esc(staffName(x.emailedBy)) : ''}` : '';
 const estimateText = e => `Cellular Zone ${STORES[e.store] || ''} repair estimate #E${e.number}\n${e.device || ''}\n\n${(e.lines || []).map(l => `- ${l.desc}: ${cents(+l.price * (+l.qty || 1))}`).join('\n')}\n\nSubtotal ${cents(e.subtotal)}, tax ${cents(e.tax)}\nEstimated total ${cents(e.total)}\n\nThis is an estimate, not a bill. Prices are good for 30 days.`;
 function printEstimate(e, c){ printHTML('Estimate E' + e.number, estimateHTML(e, c), '@page{size:letter;margin:14mm}body{margin:0}'); }
 async function estimateSheet(c, est, after){
@@ -3965,7 +3965,7 @@ async function renderThread(box, store, c){
     box.innerHTML = list.length ? list.map(m => {
       const call = /CALL/i.test(m.type); const out = m.direction === 'outbound';
       const label = call ? (m.status === 'voicemail' ? 'Voicemail' : m.status === 'missed' || m.status === 'no-answer' ? 'Missed call' : `Call${m.duration ? ' · ' + Math.round(m.duration / 60) + ' min' : ''}`) : (out ? 'Text sent' : 'Text received');
-      return `<div class="c ${out ? 'pub' : ''}"><div class="small muted">${label} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</div>${m.body ? `<div>${esc(m.body)}</div>` : ''}</div>`;
+      return `<div class="c ${out ? 'pub' : ''}"><div class="small muted">${label} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric', year: 'numeric',hour:'numeric',minute:'2-digit'})}</div>${m.body ? `<div>${esc(m.body)}</div>` : ''}</div>`;
     }).join('') : '<span class="small muted">No calls or texts with this number yet.</span>';
   } catch (e) { box.className = 'small'; box.innerHTML = e.soft || /isn't connected/i.test(e.message) ? `<span class="muted">${esc(e.message)} Call and text history shows here once it is.</span>` : `<span style="color:var(--warn)">Couldn't load GoHighLevel: ${esc(e.message)}</span>`; }
 }
@@ -4070,7 +4070,7 @@ async function viewInbox(el){
     box.innerHTML = `<div class="stack"><p class="muted small" style="margin:0">Every paid ticket tags the customer in GoHighLevel, and a GHL workflow texts the review link ${(await Store.settings()).reviewDelayH} hours later. Replies come back into Calls &amp; texts and the ticket, so you can keep the conversation going from the POS. A customer gets at most one ask every 90 days, and reworks never get one.</p>
       <div class="tbl"><table><thead><tr><th>Customer</th><th>Message</th><th>Sends</th><th>Status</th><th></th></tr></thead><tbody>
       ${reviews.map(r => `<tr><td>${esc(C[r.customerId]?.name || '')}<div class="small muted">${STORES[r.store]}</div></td><td class="small" style="max-width:420px">${esc(r.text)}</td>
-        <td class="small">${new Date(r.sendAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</td>
+        <td class="small">${new Date(r.sendAt).toLocaleString('en-US',{month:'short',day:'numeric', year: 'numeric',hour:'numeric',minute:'2-digit'})}</td>
         <td><span class="pill ${r.status === 'sent' ? 'ok' : 'acc'}">${r.status === 'sent' ? 'Sent' : 'Scheduled'}</span></td>
         <td class="r">${r.status === 'scheduled' ? `<button data-rv="${r.id}" style="min-height:34px;padding:4px 10px">Send now</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing queued. Check out a ticket and it shows up here.</td></tr>'}
       </tbody></table></div></div>`;
@@ -4435,7 +4435,7 @@ const swIsNew = d => /^(new|sealed|open box|open-box)/i.test(String(d.cond || ''
    Show the copy's real date, and when it is more than 2 days old give no suggested price at all (the rep checks Swappa). */
 const srDay = () => { const m = String(SR?.asof || '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
 const srAge = () => { const d = srDay(); return d ? Math.floor((new Date().setHours(0, 0, 0, 0) - d.getTime()) / 864e5) : 99; };
-const srWhen = () => { const d = srDay(), a = srAge(); return !d ? 'an unknown date' : a <= 0 ? `today's (${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})})` : a === 1 ? `yesterday's (${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})})` : `the ${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}`; };
+const srWhen = () => { const d = srDay(), a = srAge(); return !d ? 'an unknown date' : a <= 0 ? `today's (${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})})` : a === 1 ? `yesterday's (${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})})` : `the ${d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}`; };
 const SR_MAX_AGE = 2;
 /* Dec 21 '26 (Sam): the suggestion was the sheet's sold-average column ÷ 1.03, which ran far under live listings (#50594 15 Pro 256 at $400 vs $570 store price,
    #50580 15 256 at $362 vs $449+ live, #50650 Series S at $380 vs $526+ live). Now:
@@ -4877,7 +4877,7 @@ async function viewSpotCheck(el){
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2>Stock changes report</h2>
         <div class="row" style="gap:6px;flex-wrap:wrap">${can(2) ? `<select id="sp-st" style="width:auto">${Object.entries(STORES).map(([k, v]) => `<option value="${k}" ${k === F.store ? 'selected' : ''}>${v}</option>`).join('')}</select>` : `<b>${STORES[F.store]}</b>`}
           <button id="sp-prev" aria-label="Previous day">‹</button><input type="date" id="sp-day" value="${F.day}" max="${dayKey(new Date())}" style="width:auto"><button id="sp-next" aria-label="Next day" ${F.day >= dayKey(new Date()) ? 'disabled' : ''}>›</button></div></div>
-      <p class="small muted" style="margin:0">Everything that changed ${STORES[F.store]}'s parts and accessories on ${new Date(F.day + 'T12:00').toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'})}, next to the ticket or sale that explains it. Check the red flags, then spot-count a few of the parts that moved.${tracked ? '' : ' <b>Exact stock tracking started ' + (D.tracking ? fmtDate(D.tracking) + ' ' + fmtTime(D.tracking) : 'today') + ':</b> before that this page works from tickets and sales only.'}</p>
+      <p class="small muted" style="margin:0">Everything that changed ${STORES[F.store]}'s parts and accessories on ${new Date(F.day + 'T12:00').toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'})}, next to the ticket or sale that explains it. Check the red flags, then spot-count a few of the parts that moved.${tracked ? '' : ' <b>Exact stock tracking started ' + (D.tracking ? fmtDate(D.tracking) + ' ' + fmtTime(D.tracking) : 'today') + ':</b> before that this page works from tickets and sales only.'}</p>
       <div class="grid g3" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">${stat(flags.filter(f => f.lvl === 'bad').length, 'Red flags')}${stat(used.length, 'Parts used')}${stat(acc.reduce((s, a) => s + a.q, 0), 'Accessories sold')}${stat(phones.length, 'Phones sold')}${stat(bought.length, 'Buybacks')}${stat(other.length, 'Other stock changes')}</div>
     </div>
     ${sec('Red flags', flags.length, flags.length ? `<div class="stack" style="gap:6px">${flags.map(f => `<div class="row" style="gap:8px;align-items:flex-start">${lvlPill[f.lvl]}<span>${f.text}</span></div>`).join('')}</div>` : '<p class="muted">Nothing out of place. Everything that moved has a sale or a ticket behind it.</p>')}
@@ -5755,7 +5755,7 @@ async function viewEod(el){
   const binsOk = E.rma !== '' && E.refurb !== '';
   const lbl = d => `<b class="num">#${d.stockNo}</b> ${esc([d.model, d.storage, d.color].filter(Boolean).join(' '))}${d.imei ? ` <span class="small muted num">…${esc(String(d.imei).slice(-4))}</span>` : ''}`;
   el.innerHTML = `<div class="stack">
-    <div class="row" style="justify-content:space-between"><h2>End-of-day count · ${STORES[S.store]}</h2><span class="muted">${new Date().toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'})}</span></div>
+    <div class="row" style="justify-content:space-between"><h2>End-of-day count · ${STORES[S.store]}</h2><span class="muted">${new Date().toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'})}</span></div>
     <div class="row" style="gap:8px;align-items:center"><div class="banner small" style="flex:1">Count what's physically here. If a number doesn't match the POS, it asks you to count that one again.${E.again ? ' <b>Recount: your last numbers are filled in.</b>' : ''}</div>${hist.length ? '<button id="eo-past" class="small">Past counts ↓</button>' : ''}</div>
     ${weekly ? `<div class="banner warn small"><b>${sunday ? 'Sunday' : 'Weekly'} screen check.</b> Count the phones, then every screen and both bins. This is how we see how close the POS is to the shelf. Goal: 0 off.</div>` : `<div class="row small muted" style="gap:8px;align-items:center">Phones only. Screens, back glass, small parts and accessories are counted in the inventory spot check (Counts page).</div>`}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
@@ -5952,7 +5952,7 @@ async function viewTechboard(el){
 }
 
 /* when the customer is coming back (tech board and ticket page) */
-const dueText = t => t.waiting ? 'Customer is waiting now' : t.dueAt ? new Date(t.dueAt).toLocaleString('en-US', {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) : '';
+const dueText = t => t.waiting ? 'Customer is waiting now' : t.dueAt ? new Date(t.dueAt).toLocaleString('en-US', {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'}) : '';
 function pickupSheet(t, after){
   const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };
   const opts = [['wait', 'Customer is waiting now'], ['30', 'In 30 minutes'], ['60', 'In 1 hour'], ['2h', 'In 2 hours'], ['close', 'Today before close'], ['tom', 'Tomorrow'], ['clear', 'No pickup time']];
@@ -6442,7 +6442,7 @@ async function viewClock(el){
   const total = mine.reduce((s, p) => s + hrs((p.t_out ? new Date(p.t_out) : new Date()) - new Date(p.t_in)), 0);
   el.innerHTML = `<div class="grid g2">
     <div class="panel stack">
-      <div class="label">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div>
+      <div class="label">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric', year: 'numeric'})}</div>
       <h2>${open ? `Clocked in at ${STORES[open.store]} since ${fmtTime(open.t_in)}` : `You're not clocked in`}</h2>
       ${open && open.store !== S.store ? (can(2) ? `<div class="banner small">You're clocked in at ${STORES[open.store]} and working at ${STORES[S.store]}. That's fine if you move between stores on salary.</div>` : `<div class="banner warn small">You're clocked in at ${STORES[open.store]}, not here. Clock out, then clock in at ${STORES[S.store]}.</div>`) : ''}
       <button class="${open ? 'danger' : 'primary'}" id="clk" style="min-height:64px;font-size:18px">${open ? 'Clock out' : `Clock in at ${STORES[S.store]}`}</button>${open ? '' : `<button class="small" id="clk-sw" style="align-self:center">Not at ${STORES[S.store]}? Pick another store</button>`}
@@ -6452,7 +6452,7 @@ async function viewClock(el){
     <div class="panel stack">
       <div class="row" style="justify-content:space-between"><div class="label">Your hours this week</div><span class="num" style="font-size:22px">${fmtH(total)} h</span></div>
       <div class="tbl"><table><thead><tr><th>Day</th><th>Store</th><th>In</th><th>Out</th><th class="r">Hours</th></tr></thead><tbody>
-      ${mine.length ? mine.map(p => `<tr><td>${new Date(p.t_in).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</td><td>${p.store}</td><td class="num">${fmtTime(p.t_in)}</td><td class="num">${p.t_out ? fmtTime(p.t_out) : '<span class="pill ok">on</span>'}</td><td class="r num">${fmtH(hrs((p.t_out ? new Date(p.t_out) : new Date()) - new Date(p.t_in)))}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">No hours yet this week.</td></tr>'}
+      ${mine.length ? mine.map(p => `<tr><td>${new Date(p.t_in).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric', year: 'numeric'})}</td><td>${p.store}</td><td class="num">${fmtTime(p.t_in)}</td><td class="num">${p.t_out ? fmtTime(p.t_out) : '<span class="pill ok">on</span>'}</td><td class="r num">${fmtH(hrs((p.t_out ? new Date(p.t_out) : new Date()) - new Date(p.t_in)))}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">No hours yet this week.</td></tr>'}
       </tbody></table></div>
     </div></div>`;
   $('#clk-sw') && ($('#clk-sw').onclick = () => { const u = S.user; renderPickStore(u, null); });
@@ -7039,7 +7039,7 @@ async function viewReports(el){
     const days = [...new Set(done.map(t => new Date(t.resolvedAt).toDateString()))].sort((a, b) => new Date(b) - new Date(a));
     body = tbl(['Tech', '#Finished', '$Billed on those tickets', '#Per day'], Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, ts]) => `<tr>${td('<b>' + esc(k) + '</b>')}${td(ts.length, 1)}${td(cents(sum(ts, revOf)), 1)}${td((ts.length / Math.max(1, days.length)).toFixed(1), 1)}</tr>`))
       + days.map(dy => { const dt = done.filter(t => new Date(t.resolvedAt).toDateString() === dy); const g = {}; dt.forEach(t => { (g[who(t)] = g[who(t)] || []).push(t); });
-        return `<h3 style="margin:10px 0 0">${new Date(dy).toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'})} · ${dt.length} finished</h3>` + Object.entries(g).map(([k, ts]) => `<div class="panel" style="padding:10px"><b>${esc(k)}</b> · ${ts.length}<div class="small" style="margin-top:4px">${ts.map(t => `<a data-rtk="${t.id}" style="cursor:pointer;color:var(--accent)">#${t.number}</a> ${esc([t.device, t.subject].filter(Boolean).join(' · ')).slice(0, 80)} <span class="muted">(${t.store})</span>`).join('<br>')}</div></div>`).join(''); }).join('');
+        return `<h3 style="margin:10px 0 0">${new Date(dy).toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'})} · ${dt.length} finished</h3>` + Object.entries(g).map(([k, ts]) => `<div class="panel" style="padding:10px"><b>${esc(k)}</b> · ${ts.length}<div class="small" style="margin-top:4px">${ts.map(t => `<a data-rtk="${t.id}" style="cursor:pointer;color:var(--accent)">#${t.number}</a> ${esc([t.device, t.subject].filter(Boolean).join(' · ')).slice(0, 80)} <span class="muted">(${t.store})</span>`).join('<br>')}</div></div>`).join(''); }).join('');
     csv = [['Finished', 'Tech', 'Ticket', 'Store', 'Device', 'Issue', 'Billed'], ...done.map(t => [new Date(t.resolvedAt).toLocaleString('en-US'), who(t), t.number, t.store, t.device || '', t.subject || '', revOf(t).toFixed(2)])];
   }
 
@@ -7570,7 +7570,7 @@ async function viewRepair(el){
     </div>
     <div class="panel stack"><h3>Notes</h3>
       <textarea id="r-note" rows="3" placeholder="What you found, what you tried, what's next"></textarea><div class="row"><button class="primary" id="r-addnote">Add note</button></div>
-      <div class="timeline">${(d.log || []).map(m => `<div class="c"><div class="small muted">${esc(staffName(m.who))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</div><div>${esc(m.text)}</div></div>`).join('') || '<span class="muted small">No notes yet.</span>'}</div>
+      <div class="timeline">${(d.log || []).map(m => `<div class="c"><div class="small muted">${esc(staffName(m.who))} · ${new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric', year: 'numeric',hour:'numeric',minute:'2-digit'})}</div><div>${esc(m.text)}</div></div>`).join('') || '<span class="muted small">No notes yet.</span>'}</div>
     </div>
   </div>`;
   const up = async (patch, note, msg) => { try { await Store.repairUpdate(S.user, S.store, d.id, patch, note); toast(msg || 'Saved'); viewRepair(el); } catch (e) { toast(e.message); } };
@@ -9328,7 +9328,7 @@ async function viewOwnerDash(el){
       </div>` : ''}</section>`; };
 
   el.innerHTML = `<div class="dash">
-    <div class="dh"><div><h2>${greet()}, ${esc(S.user.name.split(' ')[0])}</h2><div class="muted">${new Date().toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})} · all stores</div></div>
+    <div class="dh"><div><h2>${greet()}, ${esc(S.user.name.split(' ')[0])}</h2><div class="muted">${new Date().toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'})} · all stores</div></div>
       <div class="row" style="gap:8px"><button id="od-store" class="small">Store view</button><button id="od-ref" class="small" title="Refresh">⟳ Refresh</button></div></div>
     <div class="dk-row">
       ${dashTile('Sales today', money(tot.dS), `${T(p => p.day.n)} sale${T(p => p.day.n) === 1 ? '' : 's'}`)}
@@ -9430,7 +9430,7 @@ async function viewRepDash(el){
   const QA = [['customer', 'New customer', 'Add someone to the system'], ['ticket', 'New ticket', 'Check in a repair'], ['buyback', 'New buyback', 'Test, pay and label a device'],
     ['appraisal', 'New appraisal', 'Price a device for a seller'], ['quote', 'New quote', 'Repair price + phone script']];
   el.innerHTML = `<div class="dash">
-    <div class="dh"><div><h2>${greet()}, ${esc(S.user.name.split(' ')[0])}</h2><div class="muted">${STORES[st]} · ${new Date().toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>
+    <div class="dh"><div><h2>${greet()}, ${esc(S.user.name.split(' ')[0])}</h2><div class="muted">${STORES[st]} · ${new Date().toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'})}</div></div>
       ${can(2) ? '<button id="od-owner" class="small">← All stores</button>' : ''}</div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${QA.map(([k, l, d]) => `<button class="qa" data-qa="${k}" style="min-height:64px;text-align:left;align-items:flex-start;flex-direction:column;justify-content:center;gap:2px"><b>${l}</b><span class="small muted">${d}</span></button>`).join('')}</div>
     ${anns.length || can(3) ? annHTML : ''}
@@ -9508,11 +9508,11 @@ async function viewHours(el){
   const people = S.staff.filter(e => e.active || ps.some(p => p.emp === e.id));
   const h = p => hrs((p.t_out ? new Date(p.t_out) : new Date()) - new Date(p.t_in));
   const grid = people.map(e => { const mine = ps.filter(p => p.emp === e.id); const per = days.map(d => mine.filter(p => dayKey(p.t_in) === dayKey(d)).reduce((s, p) => s + h(p), 0)); return {e, mine, per, tot: per.reduce((a, b) => a + b, 0), openNow: mine.some(p => !p.t_out)}; });
-  const csv = ['Employee,Role,' + days.map(d => d.toLocaleDateString('en-US',{weekday:'short',month:'numeric',day:'numeric'})).join(',') + ',Total hours',
+  const csv = ['Employee,Role,' + days.map(d => d.toLocaleDateString('en-US',{weekday:'short',month:'numeric',day:'numeric', year: 'numeric'}).replace(',', '')).join(',') + ',Total hours',
     ...grid.map(g => [g.e.name, ROLES[g.e.role], ...g.per.map(fmtH), fmtH(g.tot)].join(','))].join('\n');
   el.innerHTML = `<div class="stack">
     <div class="panel row" style="justify-content:space-between">
-      <div class="row"><button id="w-prev" aria-label="Previous week">← Prev</button><b>Week of ${ws.toLocaleDateString('en-US',{month:'long',day:'numeric'})}</b><button id="w-next" aria-label="Next week">Next →</button></div>
+      <div class="row"><button id="w-prev" aria-label="Previous week">← Prev</button><b>Week of ${ws.toLocaleDateString('en-US',{month:'long',day:'numeric', year: 'numeric'})}</b><button id="w-next" aria-label="Next week">Next →</button></div>
       <div class="row"><button id="w-copy">Copy for accountant</button><button class="primary" id="w-dl">Download CSV</button></div>
     </div>
     ${grid.some(g => g.openNow) ? '<div class="banner warn small">Someone is still clocked in, so their hours count up to now. Check before sending.</div>' : ''}
