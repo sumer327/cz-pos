@@ -312,7 +312,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798301344";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798303150";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -5965,17 +5965,28 @@ function pickupSheet(t, after){
   const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };
   const opts = [['wait', 'Customer is waiting now'], ['30', 'In 30 minutes'], ['60', 'In 1 hour'], ['2h', 'In 2 hours'], ['close', 'Today before close'], ['tom', 'Tomorrow'], ['clear', 'No pickup time']];
   const pad = n => String(n).padStart(2, '0'); const cur = t.dueAt ? new Date(t.dueAt) : null;
+  const dk = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; const days = [0, 1, 2, 3, 4, 5, 6].map(n => { const d = new Date(); d.setDate(d.getDate() + n); return d; });
   sheet(`<div class="row" style="justify-content:space-between"><h3>When is the customer coming back? · #${t.number}</h3><button data-close>Close</button></div>
     ${dueText(t) ? `<div class="small">Now: <b>${esc(dueText(t))}</b></div>` : ''}
     <div class="grid g2">${opts.map(([k, l]) => `<button data-o="${k}" style="min-height:48px">${l}</button>`).join('')}</div>
-    <div class="field"><label class="label" for="du-x">Or pick a day and time</label><input id="du-x" type="datetime-local" value="${cur ? `${cur.getFullYear()}-${pad(cur.getMonth() + 1)}-${pad(cur.getDate())}T${pad(cur.getHours())}:${pad(cur.getMinutes())}` : ''}"></div><button id="du-go">Save that time</button>
+    <span class="label">Or pick a day and time</span>
+    <div class="row" role="group" aria-label="Day" style="gap:6px;flex-wrap:wrap">${days.map((d, i) => `<button type="button" data-dd="${dk(d)}" style="min-height:40px;padding:4px 10px">${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', {weekday: 'short', month: 'numeric', day: 'numeric'})}</button>`).join('')}</div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px"><div class="field"><label class="label" for="du-d">Day</label><input id="du-d" type="date" min="${dk(new Date())}" max="${dk(new Date(Date.now() + 365 * 86400000))}" value="${dk(cur && cur > new Date() ? cur : new Date())}"></div>
+      <div class="field"><label class="label" for="du-h">Time</label><input id="du-h" type="time" value="${cur ? pad(cur.getHours()) + ':' + pad(cur.getMinutes()) : ''}"></div></div>
+    <div class="err" id="du-e" role="alert"></div><button id="du-go">Save that time</button>
     <span class="small muted">Shows on the ticket and the tech board. Waiting customers jump to the top of the lineup.</span>`,
   (S2, close) => { const set = async (d, w) => { try { await Store.ticketDue(S.user, S.store, t.id, d ? d.toISOString() : null, !!w); Object.assign(t, {dueAt: d ? d.toISOString() : null, waiting: !!w}); close(); toast(d ? 'Pickup time saved' : 'Pickup time cleared'); after && after(); } catch (e) { toast(e.message); } };
     S2.querySelectorAll('[data-o]').forEach(x => x.onclick = () => { const k = x.dataset.o, n = Date.now();
       if (k === 'wait') return set(new Date(), true); if (k === 'clear') return set(null, false);
       if (k === '30') return set(new Date(n + 30 * 60000)); if (k === '60') return set(new Date(n + 3600000)); if (k === '2h') return set(new Date(n + 7200000));
       if (k === 'close') return set(at(new Date().getDay() === 0 ? 18 : 20, 0)); const d = at(12, 0); d.setDate(d.getDate() + 1); return set(d); });
-    S2.querySelector('#du-go').onclick = () => { const v = S2.querySelector('#du-x').value; if (v) set(new Date(v)); else toast('Pick a day and time first.'); }; });
+    /* Dec 26 '26: one combined box let a year be typed as 20206 ("Invalid time value"). Day buttons + separate day and time, checked before saving. */
+    const D = S2.querySelector('#du-d'), H = S2.querySelector('#du-h'), mark = () => S2.querySelectorAll('[data-dd]').forEach(b => { const on = b.dataset.dd === D.value; b.setAttribute('aria-pressed', on); b.style.cssText = 'min-height:40px;padding:4px 10px' + (on ? ';background:var(--accent);color:var(--accent-ink);border-color:var(--accent)' : ''); });
+    S2.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { D.value = b.dataset.dd; mark(); H.focus(); }); D.onchange = mark; mark();
+    S2.querySelector('#du-go').onclick = () => { const err = m => { S2.querySelector('#du-e').textContent = m; };
+      if (!D.value) return err('Pick a day.'); if (!H.value) return err('Pick a time.');
+      const v = new Date(D.value + 'T' + H.value); if (isNaN(v) || v.getFullYear() > new Date().getFullYear() + 1) return err('Check the day: the year looks wrong.');
+      if (v < Date.now()) return err('That time already passed. Pick a later one.'); set(v); }; });
 }
 /* ---------- tempered glass: pick the model so that model's glass comes out of inventory ---------- */
 const isGlassProd = p => /tempered|glass protector|screen protector/i.test(p.name || '') && !/lens|camera/i.test(p.name || '');
