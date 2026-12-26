@@ -79,6 +79,9 @@ td.r,th.r{text-align:right}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
 /* stat */
 .stat{display:flex;flex-direction:column;gap:2px}
+.dp3-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dp3{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:var(--r);padding:10px 8px;min-width:0}
+.dp3 b{font-family:inherit;font-size:clamp(16px,4.6vw,24px);line-height:1.2;letter-spacing:-.02em}.dp3 a{color:var(--accent)}.dp3 b.none{font-size:15px;font-weight:600;line-height:1.6}
 .stat .v{font-family:var(--mono);font-size:24px;font-variant-numeric:tabular-nums}
 /* condition chooser */
 .choices{display:flex;gap:8px;flex-wrap:wrap}
@@ -306,7 +309,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798050763";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798258959";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -8378,9 +8381,22 @@ async function partsBatterySheet(d, after){
         close(); toast('Saved · reprint the label'); const nd = {...d, ...(r || {})}; after && after(); labelSheet(nd);
       } catch (e) { err(e.message); } }; });
 }
+/* Dec 25 '26 (Sam): the three prices side by side at the top of the device: store, Swappa, OfferUp */
+const devRetail = d => +retailPrice(d) || (+d.listPrice && +d.listPrice !== +(d.swappa?.price || 0) ? +d.listPrice : 0) || null;   /* listPrice is overwritten with the Swappa price when a phone is listed, so that isn't a store price */
+function devPrices(d){
+  if (['sold', 'atlas'].includes(d.status)) return '';
+  const swOn = d.status === 'swappa' && !d.swappa?.endedAt && +d.swappa?.price > 0, ouOn = ouListed(d) && !d.offerup?.soldAt, ou = ouOn ? ouPrice(d) : null, ret = devRetail(d);
+  const open = u => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">Open ↗</a>` : '';
+  const box = (label, price, none, sub) => `<div class="dp3"><span class="label">${label}</span>${price ? `<b class="num">${cents(price)}</b>` : `<b class="muted none">${none}</b>`}<span class="small muted">${sub || '&nbsp;'}</span></div>`;
+  return `<div class="dp3-row" role="group" aria-label="Prices">
+    ${box('Retail', ret, 'Not set', ret ? 'in store' : '')}
+    ${box('Swappa', swOn ? +d.swappa.price : null, 'Not listed', swOn ? open(d.swappa.url || (d.swappa.code ? 'https://swappa.com/listing/view/' + d.swappa.code : '')) : d.swappa?.skip ? 'store only' : '')}
+    ${box('OfferUp', ou, 'Not listed', ouOn ? (ou && ou < +d.offerup.postedPrice ? `<span title="The listing still shows ${cents(d.offerup.postedPrice)} until the next OfferUp sync">updating…</span> ` : '') + open(d.offerup.url) : '')}</div>`;
+}
 function deviceSheet(d, after){
   sheet(`
     <div class="row" style="justify-content:space-between"><h3>#${d.stockNo ?? ''} ${esc(d.model)} ${esc([d.storage, d.carrier].filter(Boolean).join(' · '))}</h3><button data-close>Close</button></div>
+    ${devPrices(d)}
     <div class="row"><button type="button" id="d-lbl">Print label</button>${d.buybackId ? '<button type="button" id="d-bbr">How we bought it</button><button type="button" id="d-bos2">Bill of sale</button>' : ''}${d.status === 'repair' ? '<button type="button" id="d-rep2">Open in repair stock</button>' : ''}${!['sold', 'atlas'].includes(d.status) ? '<button type="button" id="d-pb">Parts & battery</button>' : ''}${!['sold', 'atlas'].includes(d.status) && !d.transferId && d.store === S.store ? '<button type="button" id="d-tr">Transfer to another store</button>' : ''}${d.transferId ? '<span class="pill warn">In transit</span>' : ''}<button type="button" id="d-edit">Edit details</button></div>
     <div class="grid g3 small">
       <div class="stat"><span class="label">Cost</span><span class="num">${money(d.cost)}</span></div>
@@ -8390,11 +8406,11 @@ function deviceSheet(d, after){
     </div>
     ${d.notes ? `<p class="small muted">${esc(d.notes)}</p>` : ''}
     ${['sold', 'repair', 'hot', 'inventory'].includes(d.status) || d.soldAt ? '<div id="d-sale" class="small"></div>' : ''}
-    ${!['sold', 'atlas', 'repair', 'wholesale'].includes(d.status) || ouListed(d) ? `<div class="row small" style="gap:8px;align-items:center">${ouListed(d) ? `<span class="pill ok">On OfferUp · ${cents(d.offerup.postedPrice)}${+d.offerup.price < +d.offerup.postedPrice ? ` → ${cents(d.offerup.price)} at next sync` : ''}</span>${d.offerup.url ? `<a href="${esc(d.offerup.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}${!['sold', 'atlas'].includes(d.status) ? '<button type="button" id="d-oud" style="min-height:30px;padding:2px 10px">Lower OfferUp price</button>' : ''}` : `<span class="pill warn">Not on OfferUp yet</span><span class="muted">Post it with <b>Ref #${d.stockNo}</b> as the last line of the description.</span><button type="button" id="d-oupost" class="primary" style="min-height:30px;padding:2px 10px">Posted on OfferUp</button>`}${ouListed(d) && d.offerup.postedAt && !d.offerup.id ? `<span class="muted">posted ${ago(d.offerup.postedAt)}${d.offerup.postedBy ? ' by ' + esc(staffName(d.offerup.postedBy)) : ''}</span><button type="button" id="d-ouun" style="min-height:30px;padding:2px 10px">Undo</button>` : ''}</div>` : ''}
+    ${!['sold', 'atlas', 'repair', 'wholesale'].includes(d.status) || ouListed(d) ? `<div class="row small" style="gap:8px;align-items:center">${ouListed(d) ? `${!['sold', 'atlas'].includes(d.status) ? '' : `<span class="pill ok">On OfferUp · ${cents(d.offerup.postedPrice)}${+d.offerup.price < +d.offerup.postedPrice ? ` → ${cents(d.offerup.price)} at next sync` : ''}</span>${d.offerup.url ? `<a href="${esc(d.offerup.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}`}${!['sold', 'atlas'].includes(d.status) ? '<button type="button" id="d-oud" style="min-height:30px;padding:2px 10px">Lower OfferUp price</button>' : ''}` : `<span class="pill warn">Not on OfferUp yet</span><span class="muted">Post it with <b>Ref #${d.stockNo}</b> as the last line of the description.</span><button type="button" id="d-oupost" class="primary" style="min-height:30px;padding:2px 10px">Posted on OfferUp</button>`}${ouListed(d) && d.offerup.postedAt && !d.offerup.id ? `<span class="muted">posted ${ago(d.offerup.postedAt)}${d.offerup.postedBy ? ' by ' + esc(staffName(d.offerup.postedBy)) : ''}</span><button type="button" id="d-ouun" style="min-height:30px;padding:2px 10px">Undo</button>` : ''}</div>` : ''}
     <div class="grid g2"><div class="field"><label class="label" for="d-imei">IMEI / serial</label><input id="d-imei" value="${esc(d.imei || '')}" inputmode="numeric" autocomplete="off" placeholder="Dial *#06# or check Settings"></div>
       ${can(2) || COST_OPEN ? `<div class="field"><label class="label" for="d-cost">Our cost</label><input id="d-cost" inputmode="decimal" value="${+d.cost ? d.cost : ''}" placeholder="What we paid"></div>` : ''}</div>
     <div class="field"><label class="label" for="d-s">Move to</label><select id="d-s">${STATUSES.filter(([k]) => k !== 'atlas' || d.status === 'atlas').map(([k, l]) => `<option value="${k}" ${d.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="field" id="d-ret-f"><label class="label" for="d-ret">Retail price (in store, before tax)</label><input id="d-ret" inputmode="decimal" value="${devPrice(d) || ''}" placeholder="What it sells for" ${sheetLockedPrice(d) ? 'readonly style="background:var(--soft,#f3f3f3)"' : ''}>${d.priceSetAt ? '<div class="small muted">Price set by hand (overrides the price sheet)</div>' : sheetLockedPrice(d) ? '<div class="small muted">Store price from the retail price sheet. Only a manager can change it.</div>' : ''}</div>
+    <div class="field" id="d-ret-f"><label class="label" for="d-ret">Retail price (in store, before tax)</label><input id="d-ret" inputmode="decimal" value="${devRetail(d) || ''}" placeholder="What it sells for" ${sheetLockedPrice(d) ? 'readonly style="background:var(--soft,#f3f3f3)"' : ''}>${d.priceSetAt ? '<div class="small muted">Price set by hand (overrides the price sheet)</div>' : sheetLockedPrice(d) ? '<div class="small muted">Store price from the retail price sheet. Only a manager can change it.</div>' : ''}</div>
     <div class="field" id="d-list-f"><label class="label" for="d-list">Swappa list price</label><input id="d-list" inputmode="decimal" value="${d.swappa?.price ?? d.listPrice ?? ''}"></div>
     <div class="grid g2" id="d-sold-f">
       <div class="field"><label class="label" for="d-sold">Sold for</label><input id="d-sold" inputmode="decimal" value="${d.soldPrice ?? ''}"></div>
@@ -8429,7 +8445,7 @@ function deviceSheet(d, after){
         const status = L.querySelector('#d-s').value; const patch = {status, notes: L.querySelector('#d-n').value.trim()};
         const im = L.querySelector('#d-imei').value.trim(); if (im !== (d.imei || '')) patch.imei = im;
         const ci = L.querySelector('#d-cost'); if (ci && ci.value.trim() !== '') { const cv = parseFloat(ci.value.replace(/[$,]/g, '')); if (!(cv >= 0)) { L.querySelector('#d-err').textContent = 'Cost should be a number.'; return; } if (cv !== +d.cost) patch.cost = cv; }
-        const rt = L.querySelector('#d-ret').value.replace(/[$,\s]/g, ''); if (rt !== '' && !['sold', 'atlas'].includes(status)) { const rv = parseFloat(rt); if (!(rv > 0)) { L.querySelector('#d-err').textContent = 'Retail price should be a number.'; return; } if (rv !== devPrice(d) && !sheetLockedPrice(d)) { patch.listPrice = rv; patch.priceManual = true; } }
+        const rt = L.querySelector('#d-ret').value.replace(/[$,\s]/g, ''); if (rt !== '' && !['sold', 'atlas'].includes(status)) { const rv = parseFloat(rt); if (!(rv > 0)) { L.querySelector('#d-err').textContent = 'Retail price should be a number.'; return; } if (rv !== devRetail(d) && !sheetLockedPrice(d)) { patch.listPrice = rv; patch.priceManual = true; } }
         if (im && (patch.imei !== undefined || patch.cost !== undefined) && /IMEI \+ cost needed/.test(patch.notes) && (im && (patch.cost ?? +d.cost) > 0)) patch.notes = patch.notes.replace(/\s*·?\s*IMEI \+ cost needed/, '').trim();
         if (status === 'swappa' && d.status !== 'swappa') { const p = parseFloat(L.querySelector('#d-list').value); if (!(p > 0)) { L.querySelector('#d-err').textContent = 'Enter the Swappa list price.'; return; }
           await Store.swappaList(S.user, S.store, d.id, p); close(); toast('Listed on Swappa'); return after(); }
