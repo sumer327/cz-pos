@@ -312,7 +312,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798315136";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798402183";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -1465,7 +1465,7 @@ const LiveStore = {
     if (c.data === undefined || c.dirty) return run(false);
     if (Date.now() - c.at > fresh) run(true).catch(() => {});
     return c.data; },
-  pinFor(emp){ return this.pinCache.get(emp.id); },
+  pinFor(emp){ if (!emp) throw new Error('The POS locked, so this didn\'t save. Close this, enter your PIN and do it again.'); return this.pinCache.get(emp.id); },
   async verifyPin(pin){ const e = await this.rpc('pos_verify_pin', {p_pin: pin}, true); if (e) this.pinCache.set(e.id, pin); return e; },
   async setProfile(emp, pin, last, dob){ await this.rpc('pos_set_profile', {p_pin: pin, p_last: last, p_dob: dob}); return true; },
   async changePin(emp, oldPin, newPin){ await this.rpc('pos_change_pin', {p_pin: oldPin, p_new: newPin}); this.pinCache.set(emp.id, newPin); return true; },
@@ -1916,7 +1916,8 @@ document.addEventListener('keydown', e => {
 async function renderLock(clear = true){
   if (clear) sessClear();
   S.user = null; $('#bar').innerHTML = ''; $('#layer').innerHTML = ''; helpUnmount();
-  const open = S.store ? (await Store.punches(new Date(Date.now() - 2*86400000), new Date(Date.now() + 86400000))).filter(p => !p.t_out && p.store === S.store) : [];
+  /* Dec 27 '26 fix (Trish, #50796): the PIN screen draws right away. It used to wait on the network first, so the old screen stayed
+     tappable with nobody logged in and saving failed with "null is not an object (emp.id)". The on-the-clock list fills in after. */
   const demo = Store.mode === 'demo';
   $('#app').innerHTML = `
     <div class="top"><div class="brand"><b>Cellular Zone POS</b>${S.store ? `<span class="pill">${STORES[S.store]}</span>` : ''}${demo ? '<span class="pill warn">Demo</span>' : ''}</div>
@@ -1931,12 +1932,16 @@ async function renderLock(clear = true){
       </div>
       ${S.store ? `<div class="panel stack">
         <div class="label">On the clock at ${STORES[S.store]}</div>
-        ${open.length ? open.map(p => `<div class="row" style="justify-content:space-between"><span>${esc(staffName(p.emp))}</span><span class="muted num small">since ${fmtTime(p.t_in)}</span></div>`).join('') : '<span class="muted small">Nobody yet. Enter your PIN to clock in.</span>'}
+        <div class="stack" id="lk-on"><span class="muted small">Loading…</span></div>
       </div>` : ''}
     </div>`;
   if (tgOn()) $('#app').insertAdjacentHTML('beforeend', `<div class="tg-leaves" aria-hidden="true">${[[6,0,'🍂'],[22,3,'🍁'],[48,1.5,'🍂'],[71,5,'🍁'],[88,2.5,'🍂']].map(([l,d,e]) => `<span style="left:${l}%;animation-delay:${d}s">${e}</span>`).join('')}</div>`);
   const tick = () => { const c = $('#clk'); if (c) c.textContent = new Date().toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}); };
   tick();
+  const onEl = $('#lk-on');
+  if (onEl) Store.punches(new Date(Date.now() - 2*86400000), new Date(Date.now() + 86400000)).then(ps => { const open = ps.filter(p => !p.t_out && p.store === S.store);
+    onEl.innerHTML = open.length ? open.map(p => `<div class="row" style="justify-content:space-between"><span>${esc(staffName(p.emp))}</span><span class="muted num small">since ${fmtTime(p.t_in)}</span></div>`).join('') : '<span class="muted small">Nobody yet. Enter your PIN to clock in.</span>'; })
+    .catch(() => { onEl.innerHTML = '<span class="muted small">Couldn\'t load who is on the clock. You can still enter your PIN.</span>'; });
   let pin = '';
   const draw = () => document.querySelectorAll('#ps i').forEach((i, n) => i.classList.toggle('on', n < pin.length));
   $('#pp').onclick = async e => {
