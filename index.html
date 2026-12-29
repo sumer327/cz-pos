@@ -312,7 +312,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798491941";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798562143";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -4611,6 +4611,8 @@ const prodCat = p => { const c = p?.category || '', n = p?.name || '';
 const phoneProd = p => (!p.category || /phone sale/i.test(p.category)) && /\b(iphone|galaxy|pixel|ipad|moto|samsung)\b/i.test(p.name) && /\d+\s*(gb|tb)\b/i.test(p.name) && !/case|glass|screen|battery|port|camera|replacement|repair/i.test(p.name);
 const SELLABLE = ['hot', 'tolist', 'swappa', 'testing'];
 const devCost = d => (+d.cost || 0) + (+d.partsCost || 0);
+/* small line under a true cost: what we paid + parts (Sam, Dec 29) */
+const costSplit = d => +d.partsCost ? `<div class="small muted">${money(d.cost || 0)} + ${money(d.partsCost)} parts</div>` : '';
 const devPrice = d => +(retailPrice(d) || d.listPrice || d.swappa?.price || 0);
 const sheetLockedPrice = d => !can(2) && !d.priceSetAt && !!retailPrice(d);   /* sheet price: only a manager can change it */
 /* one phone row: stock #, model, IMEI, buyback ID, status, cost and price so the sale is clear */
@@ -8330,16 +8332,16 @@ async function viewInventory(el){
   if (q) rows = rows.filter(d => devSmart(d, q));
   rows.sort((a, b) => safeRank(a) - safeRank(b) || safeModel(a).localeCompare(safeModel(b), undefined, {numeric: true}) || gbOrder(a) - gbOrder(b) || (a.stockNo || 0) - (b.stockNo || 0));
   // click a column header to sort by it (click again to flip)
-  const calc = d => { const sold = ['sold', 'atlas'].includes(d.status) && d.soldPrice; const ret = retailPrice(d) || d.listPrice || null; const swp = d.swappa?.price && d.status !== 'sold' ? +d.swappa.price : d.status === 'sold' && d.channel === 'Swappa' ? null : d.swappa?.price ? +d.swappa.price : null; const profit = sold ? d.soldPrice - d.cost : ret && +d.cost ? ret - d.cost : null; const shelf = devRetail(d), ou = !['sold', 'atlas'].includes(d.status) && ouListed(d) && !d.offerup?.soldAt ? ouPrice(d) : null; return {sold, ret: shelf, swp, ou, profit, price: sold ? +d.soldPrice : shelf}; };
+  const calc = d => { const sold = ['sold', 'atlas'].includes(d.status) && d.soldPrice; const ret = retailPrice(d) || d.listPrice || null; const swp = d.swappa?.price && d.status !== 'sold' ? +d.swappa.price : d.status === 'sold' && d.channel === 'Swappa' ? null : d.swappa?.price ? +d.swappa.price : null; const profit = sold ? d.soldPrice - devCost(d) : ret && +d.cost ? ret - devCost(d) : null; const shelf = devRetail(d), ou = !['sold', 'atlas'].includes(d.status) && ouListed(d) && !d.offerup?.soldAt ? ouPrice(d) : null; return {sold, ret: shelf, swp, ou, profit, price: sold ? +d.soldPrice : shelf}; };
   const CV = new Map(rows.map(d => [d, calc(d)]));
-  const SORTS = {stock: d => d.stockNo, color: d => (d.color || '').toLowerCase(), device: d => (d.model || '') + ' ' + String(parseInt(d.storage) || 0).padStart(5, '0'), store: d => d.store, status: d => STATUS_LABEL[d.status] || d.status, cost: d => +d.cost || null, price: d => CV.get(d).price, swappa: d => CV.get(d).swp, offerup: d => CV.get(d).ou, profit: d => CV.get(d).profit, age: d => d.createdAt ? -new Date(d.createdAt).getTime() : null};
+  const SORTS = {stock: d => d.stockNo, color: d => (d.color || '').toLowerCase(), device: d => (d.model || '') + ' ' + String(parseInt(d.storage) || 0).padStart(5, '0'), store: d => d.store, status: d => STATUS_LABEL[d.status] || d.status, cost: d => devCost(d) || null, price: d => CV.get(d).price, swappa: d => CV.get(d).swp, offerup: d => CV.get(d).ou, profit: d => CV.get(d).profit, age: d => d.createdAt ? -new Date(d.createdAt).getTime() : null};
   if (F.sort && SORTS[F.sort]) { const g = SORTS[F.sort], dir = F.dir === 'desc' ? -1 : 1;
     rows.sort((a, b) => { const x = g(a), y = g(b); if (x == null || x === '') return y == null || y === '' ? 0 : 1; if (y == null || y === '') return -1;
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, {numeric: true})) * dir; }); }
   const th = (k, l, r) => { const on = F.sort === k; return `<th${r ? ' class="r"' : ''} aria-sort="${on ? (F.dir === 'desc' ? 'descending' : 'ascending') : 'none'}"><button data-sort="${k}" style="all:unset;cursor:pointer;font:inherit;color:inherit;white-space:nowrap">${l}${on ? (F.dir === 'desc' ? ' ▼' : ' ▲') : ''}</button></th>`; };
   const catCount = f => here.filter(d => stF(d) && f(d)).length, stCount = f => here.filter(d => catF(d) && f(d)).length;
   const chipBtn = (attr, k, l, n, on) => `<button data-${attr}="${k}" aria-pressed="${on}" style="min-height:36px;padding:4px 12px;font-size:14px${on ? ';background:var(--accent);color:var(--accent-ink);border-color:var(--accent)' : ''}">${esc(l)} <span class="num" style="opacity:.75">${n}</span></button>`;
-  const atCost = rows.filter(d => d.status !== 'sold').reduce((s, d) => s + (+d.cost || 0), 0);
+  const atCost = rows.filter(d => d.status !== 'sold').reduce((s, d) => s + devCost(d), 0);
   el.innerHTML = `<div class="stack">${tabs}
     <div class="panel stack">
       <div class="row" style="justify-content:space-between"><h2>Devices</h2><span class="muted small">${rows.length} shown · ${money(atCost)} at cost</span></div>
@@ -8356,7 +8358,7 @@ async function viewInventory(el){
       <td>${d.color ? esc(d.color) : '<span class="muted">—</span>'}</td>
       <td>${d.store}</td>
       <td><span class="pill ${d.status === 'sold' ? 'ok' : d.status === 'hot' ? 'acc' : ''}">${STATUS_LABEL[d.status]}</span>${d.transferId ? ' <span class="pill warn">In transit</span>' : ''}${h ? ` <span class="pill ${h[0]}">${h[1]}</span>` : ''}</td>
-      <td class="r num">${money(d.cost)}</td><td class="r num" style="white-space:nowrap">${sold ? `${cents(d.soldPrice)}<div class="small muted">sold${d.channel ? ' · ' + esc(d.channel) : ''}</div>` : ret ? `${cents(ret)}${retailPrice(d) ? '<div class="small muted">price sheet</div>' : ''}` : '<span class="muted">—</span>'}</td>
+      <td class="r num" style="white-space:nowrap">${money(devCost(d))}${costSplit(d)}</td><td class="r num" style="white-space:nowrap">${sold ? `${cents(d.soldPrice)}<div class="small muted">sold${d.channel ? ' · ' + esc(d.channel) : ''}</div>` : ret ? `${cents(ret)}${retailPrice(d) ? '<div class="small muted">price sheet</div>' : ''}` : '<span class="muted">—</span>'}</td>
       <td class="r num" style="white-space:nowrap">${swp ? `${cents(swp)}<div class="small muted">${d.status === 'swappa' ? '' : 'last listed'}${d.swappa?.code ? (d.status === 'swappa' ? '' : ' · ') + esc(d.swappa.code) : ''}</div>` : '<span class="muted">—</span>'}</td>
       <td class="r num" style="white-space:nowrap">${ou ? `${cents(ou)}${ou < +d.offerup.postedPrice ? '<div class="small muted">updating…</div>' : ''}` : '<span class="muted">—</span>'}</td>
       <td class="r num" style="color:${profit == null ? 'inherit' : profit >= 0 ? 'var(--ok)' : 'var(--bad)'}">${profit == null ? '—' : money(profit)}</td>
@@ -8440,7 +8442,7 @@ function deviceSheet(d, after){
     ${devPrices(d)}
     <div class="row"><button type="button" id="d-lbl">Print label</button>${d.buybackId ? '<button type="button" id="d-bbr">How we bought it</button><button type="button" id="d-bos2">Bill of sale</button>' : ''}${d.status === 'repair' ? '<button type="button" id="d-rep2">Open in repair stock</button>' : ''}${!['sold', 'atlas'].includes(d.status) ? '<button type="button" id="d-pb">Parts & battery</button>' : ''}${!['sold', 'atlas'].includes(d.status) && !d.transferId && d.store === S.store ? '<button type="button" id="d-tr">Transfer to another store</button>' : ''}${d.transferId ? '<span class="pill warn">In transit</span>' : ''}<button type="button" id="d-edit">Edit details</button></div>
     <div class="grid g3 small">
-      <div class="stat"><span class="label">Cost</span><span class="num">${money(d.cost)}</span></div>
+      <div class="stat"><span class="label">Cost${+d.partsCost ? ' (with parts)' : ''}</span><span class="num">${money(devCost(d))}${costSplit(d)}</span></div>
       <div class="stat"><span class="label">Bought</span><span>${fmtDate(d.createdAt)} · ${d.store}</span></div>
       <div class="stat"><span class="label">Bought by</span><span>${esc(staffName(d.by))}</span></div>
       <div class="stat"><span class="label">IMEI</span><span class="mono">${esc(d.imei || '—')}</span></div>
@@ -8449,7 +8451,7 @@ function deviceSheet(d, after){
     ${['sold', 'repair', 'hot', 'inventory'].includes(d.status) || d.soldAt ? '<div id="d-sale" class="small"></div>' : ''}
     ${!['sold', 'atlas', 'repair', 'wholesale'].includes(d.status) || ouListed(d) ? `<div class="row small" style="gap:8px;align-items:center">${ouListed(d) ? `${!['sold', 'atlas'].includes(d.status) ? '' : `<span class="pill ok">On OfferUp · ${cents(d.offerup.postedPrice)}${+d.offerup.price < +d.offerup.postedPrice ? ` → ${cents(d.offerup.price)} at next sync` : ''}</span>${d.offerup.url ? `<a href="${esc(d.offerup.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}`}${!['sold', 'atlas'].includes(d.status) ? '<button type="button" id="d-oud" style="min-height:30px;padding:2px 10px">Lower OfferUp price</button>' : ''}` : `<span class="pill warn">Not on OfferUp yet</span><span class="muted">Post it with <b>Ref #${d.stockNo}</b> as the last line of the description.</span><button type="button" id="d-oupost" class="primary" style="min-height:30px;padding:2px 10px">Posted on OfferUp</button>`}${ouListed(d) && d.offerup.postedAt && !d.offerup.id ? `<span class="muted">posted ${ago(d.offerup.postedAt)}${d.offerup.postedBy ? ' by ' + esc(staffName(d.offerup.postedBy)) : ''}</span><button type="button" id="d-ouun" style="min-height:30px;padding:2px 10px">Undo</button>` : ''}</div>` : ''}
     <div class="grid g2"><div class="field"><label class="label" for="d-imei">IMEI / serial</label><input id="d-imei" value="${esc(d.imei || '')}" inputmode="numeric" autocomplete="off" placeholder="Dial *#06# or check Settings"></div>
-      ${can(2) || COST_OPEN ? `<div class="field"><label class="label" for="d-cost">Our cost</label><input id="d-cost" inputmode="decimal" value="${+d.cost ? d.cost : ''}" placeholder="What we paid"></div>` : ''}</div>
+      ${can(2) || COST_OPEN ? `<div class="field"><label class="label" for="d-cost">Buy price (before parts)</label><input id="d-cost" inputmode="decimal" value="${+d.cost ? d.cost : ''}" placeholder="What we paid"></div>` : ''}</div>
     <div class="field"><label class="label" for="d-s">Move to</label><select id="d-s">${STATUSES.filter(([k]) => k !== 'atlas' || d.status === 'atlas').map(([k, l]) => `<option value="${k}" ${d.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field" id="d-ret-f"><label class="label" for="d-ret">Retail price (in store, before tax)</label><input id="d-ret" inputmode="decimal" value="${devRetail(d) || ''}" placeholder="What it sells for" ${sheetLockedPrice(d) ? 'readonly style="background:var(--soft,#f3f3f3)"' : ''}>${d.priceSetAt ? '<div class="small muted">Price set by hand (overrides the price sheet)</div>' : sheetLockedPrice(d) ? '<div class="small muted">Store price from the retail price sheet. Only a manager can change it.</div>' : ''}</div>
     <div class="field" id="d-list-f"><label class="label" for="d-list">Swappa list price</label><input id="d-list" inputmode="decimal" value="${d.swappa?.price ?? d.listPrice ?? ''}"></div>
