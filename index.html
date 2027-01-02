@@ -312,7 +312,7 @@ select.techsel{font-size:13px;min-height:30px;padding:3px 6px;width:auto;max-wid
 <div id="layer"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798562143";</script>
+<script>window.CZ_CONFIG={supabaseUrl:"https://tdcekxznmfvwcuwokkba.supabase.co",supabaseKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY2VreHpubWZ2d2N1d29ra2JhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQyNzEwNzQsImV4cCI6MjEwOTg0NzA3NH0.5QV1fQK6Z7-WhwgpNryoasYwWR2hR-BXWiXkn8XB_XA"};window.CZ_BUILD="1798852911";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 /* ============================================================
@@ -906,6 +906,7 @@ const DemoStore = {
     if (removeId) { const c = t.charges.find(x => x.id === removeId); if (!c) throw new Error('That charge is already gone.');
       if (c.invoiceId) throw new Error(`That charge is already paid (invoice #${c.invoiceNo}). It can't be removed from the ticket.`);
       if (c.partId) { const p = d.parts.find(x => x.id === c.partId); if (p) p.qty[t.store] = (p.qty[t.store] || 0) + 1; t.partsUsed = t.partsUsed.filter(x => x.chargeId !== c.id); }
+      if (c.creditOf) t.partsUsed = t.partsUsed.filter(x => x.chargeId !== c.id);
       if (c.refurb) { const i = d.refurbLog.findIndex(x => x.chargeId === c.id && x.status === 'held'); if (i >= 0) { d.refurbLog.splice(i, 1); d.refurb[t.store] = Math.max(0, (d.refurb[t.store] || 1) - 1); } }
       t.charges = t.charges.filter(x => x.id !== removeId); t.comments.unshift({id: uid(), at: now(), who: emp.id, text: `Charge removed: ${c.desc} ${cents(c.price)}${c.partId ? ' · ' + c.partName + ' back in stock' : ''}`, pub: false, sys: true}); }
     t.updatedAt = now(); this.save(d); return t;
@@ -1052,7 +1053,7 @@ const DemoStore = {
     this.save(d); return inv; },
   async saveInvoice(emp, store, id, lines){ const d = this.db(); const inv = d.invoices.find(i => i.id === id); if (!inv || inv.paid !== false) throw new Error('That invoice is already paid.');
     lines.forEach(l => { if (!String(l.desc || '').trim()) throw new Error('Every line needs a name.'); l.price = Math.round((+l.price || 0) * 100) / 100; l.qty = Math.max(1, +l.qty || 1);
-      if (l.price < 0 && !['Discount', 'Diagnostic credit'].includes(l.cat)) throw new Error(`"${l.desc}" can't be below $0. Use Discount for money off.`);
+      if (l.price < 0 && !['Discount', 'Diagnostic credit', 'Upgrade credit'].includes(l.cat)) throw new Error(`"${l.desc}" can't be below $0. Use Discount for money off.`);
       if (l.price === 0 && l.cat !== 'Discount') throw new Error(`Enter a price for "${l.desc}".`); });
     inv.lines = lines; invTotals(inv); if (inv.total < 0) throw new Error('The discount is more than the invoice.');
     const t = inv.ticketId && d.tickets.find(x => x.id === inv.ticketId);
@@ -1192,6 +1193,13 @@ const DemoStore = {
     d.rmaLog = d.rmaLog.filter(x => x.id !== id); if (restock && r.partId) { const p = d.parts.find(x => x.id === r.partId); if (p) p.qty[r.store] = (p.qty[r.store] || 0) + 1; }
     const t = r.refId && d.tickets.find(x => x.id === r.refId); if (t) t.comments.unshift({id: uid(), at: now(), who: emp.id, sys: true, text: `Taken off RMA: ${r.name}${reason ? ' · ' + reason : ''}`});
     this.log(d, emp.id, r.store, 'RMA -1', r.name); this.save(d); return {ok: true}; },
+  async upgradeOptions(emp, id){ const d = this.db(); const t = d.tickets.find(x => x.id === id); const p = d.tickets.find(x => x.id === t?.parentId); const used = new Set(d.tickets.flatMap(x => (x.charges || []).map(c => c.creditOf)).filter(Boolean));
+    return (p?.charges || []).filter(c => REPAIR_CATS.includes(c.cat) && +c.price > 0 && c.invoiceId && !c.draft && !c.creditedOn && !used.has(c.id)).map(c => ({id: c.id, desc: c.desc, ticketNo: p.number, invoiceNo: c.invoiceNo, paidAt: c.paidAt || c.at, price: +c.price, credit: +c.price, taxable: isTaxable(c), partId: c.partId || null, partName: c.partName || c.desc, partCost: +c.partCost || 0, inRma: false})); },
+  async upgradeCredit(emp, store, id, chargeId, rma){ const o = (await this.upgradeOptions(emp, id)).find(x => x.id === chargeId); const d = this.db(); const t = d.tickets.find(x => x.id === id); if (!o) throw new Error('That repair was already credited.');
+    if (chSum((t.charges || []).filter(c => (!c.invoiceId || c.draft) && [...REPAIR_CATS, 'Upgrade credit'].includes(c.cat))) < o.credit) throw new Error(`Add the new repair at full price first. It has to be at least ${cents(o.credit)} to use this credit.`);
+    const c = {id: uid(), desc: `Upgrade credit: ${o.desc}, paid on invoice #${o.invoiceNo}`, cat: 'Upgrade credit', price: -o.credit, taxable: o.taxable, by: emp.id, at: now(), creditOf: o.id, ...(rma && o.partCost ? {partCost: -o.partCost} : {})}; t.charges.push(c);
+    if (rma && o.partCost) t.partsUsed.push({name: o.partName, cost: -o.partCost, at: now(), by: emp.id, chargeId: c.id, upgradeCredit: true});
+    t.comments.unshift({id: uid(), at: now(), who: emp.id, text: `${c.desc} ${cents(c.price)}`, pub: false, sys: true}); this.save(d); return t; },
   async rmaLoose(emp, store, name, reason, refId, orderId){ const d = this.db(); const o = orderId && d.partOrders.find(x => x.id === orderId); const nm = (name || o?.name || '').trim(); if (!nm) throw new Error('Type the part.'); if (!reason?.trim()) throw new Error('Say why it is going back.'); if (orderId && d.rmaLog.some(x => x.orderId === orderId)) throw new Error('That part is already in RMA.');
     d.rmaLog.unshift({id: uid(), at: now(), store, partId: null, name: nm, screen: /lcd|oled|xo7|x07|aq7|incell|digitizer|display|screen/i.test(nm), reason: reason.trim(), refId: refId || null, orderId: orderId || null, by: emp.id, status: 'held'});
     const t = refId && d.tickets.find(x => x.id === refId); if (t) { t.comments.unshift({id: uid(), at: now(), who: emp.id, sys: true, text: `Sent to RMA: ${nm} · ${reason.trim()}`}); t.updatedAt = now(); }
@@ -1646,6 +1654,8 @@ const LiveStore = {
     this.cT.delete(parentId); this._tp = null; this.keep(this.cT, [r]); await this.loadTicket(parentId).catch(() => {}); return r; },
   async addRefurb(emp, store, model, ref, reason){ return this.rpc('pos_refurb_add', {p_pin: this.pinFor(emp), p_store: store, p_model: model, p_ref: ref || '', p_reason: reason || ''}); },
   async addRma(emp, store, partId, reason, refId){ return this.rpc('pos_rma_add', {p_pin: this.pinFor(emp), p_store: store, p_part: partId, p_reason: reason, p_ref: refId || null}); },
+  async upgradeOptions(emp, id){ return (await this.rpc('pos_upgrade_options', {p_pin: this.pinFor(emp), p_id: id})) || []; },
+  async upgradeCredit(emp, store, id, chargeId, rma){ const r = await this.rpc('pos_upgrade_credit', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_charge: chargeId, p_rma: !!rma}); this.keep(this.cT, [r]); return r; },
   async rmaLoose(emp, store, name, reason, refId, orderId){ return this.rpc('pos_rma_add_loose', {p_pin: this.pinFor(emp), p_store: store, p_name: name || '', p_reason: reason, p_ref: refId || null, p_order: orderId || null}); },
   async refurbRemove(emp, store, id, reason){ return this.rpc('pos_refurb_remove', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason || ''}); },
   async rmaRemove(emp, store, id, reason, restock){ return this.rpc('pos_rma_remove', {p_pin: this.pinFor(emp), p_store: store, p_id: id, p_reason: reason || '', p_restock: !!restock}); },
@@ -2208,6 +2218,12 @@ const HELP_KB = [
   'Tick what they\'re bringing back (change the amount for a partial refund). Leave **Goes back on the shelf** ticked if it\'s sellable.',
   'Pick the reason and how the money goes back. Card: refund it on the **Square iPad first**. Sales reps need a manager PIN.',
   'Cash refund? Hand it back from the drawer. Print or text the refund receipt.']},
+ {t: 'Warranty customer wants to upgrade (LCD to OLED)', k: 'upgrade credit difference negative lcd oled warranty rework better screen pay difference', s: [
+  'Open a **rework** on the original ticket (Customer came back).',
+  'Tap **+ Add charge** and add the new repair at **full price**. Don\'t discount it.',
+  'Tap **Upgrade credit**. It finds what they paid the first time and takes it off.',
+  'Leave **The old part goes back to Sentrix** ticked unless the customer damaged it. It goes on the RMA list and its cost comes off the job.',
+  'Tap **Make invoice**. They pay the difference plus tax.']},
  {t: 'Exchange an item', k: 'exchange swap different case wrong size trade item', s: [
   'Refund the item they\'re bringing back (see Refund or return).',
   'Ring up the new item on the **Register** as a normal sale.']},
@@ -2708,7 +2724,7 @@ async function viewTicket(el){
           : `<p class="small muted" style="margin:0">No check-in test on this ticket.${isOpen ? ' Run it now if the customer is still here.' : ''}</p>`}
       </div>` : ''}
       <div class="panel stack" id="t-charges">
-        <div class="row" style="justify-content:space-between"><h3>Charges</h3>${isOpen ? '<span class="row" style="gap:6px"><button id="ch-dep">Deposit / partial payment</button><button class="primary" id="ch-add">+ Add charge</button></span>' : ''}</div>
+        <div class="row" style="justify-content:space-between"><h3>Charges</h3>${isOpen ? `<span class="row" style="gap:6px;flex-wrap:wrap">${t.type === 'rework' && t.warranty && !ch.some(x => x.cat === 'Upgrade credit') ? '<button id="ch-upg" title="They already paid us for the first repair and want a better one: take what they paid off the new price">Upgrade credit</button>' : ''}<button id="ch-dep">Deposit / partial payment</button><button class="primary" id="ch-add">+ Add charge</button></span>` : ''}</div>
         ${isOpen && !(ch.some(x => x.cat === 'Diagnostic') || (t.type === 'rework' && t.warranty)) ? `<div class="row" style="gap:6px"><button data-qch="diag" style="min-height:36px;padding:4px 12px">Diagnostic ${cents(diagFor(t.device, set))} · collect now</button></div>` : ''}
         ${ch.length ? `<div class="tbl"><table><tbody>${ch.map(x => `<tr><td>${esc(x.desc)}<div class="small muted">${esc(catLbl(x.cat))}${x.glass ? ' · lifetime warranty' : ''} · ${esc(staffName(x.by))} · ${fmtDate(x.at)}</div>${x.partName ? `<div class="small" style="color:var(--ok)">Part pulled from stock: ${esc(x.partName)}</div>` : ''}${x.refurb ? `<div class="small" style="color:var(--warn)">Original screen → refurb bin <button data-rfl="${x.id}" style="min-height:26px;padding:0 8px;font-size:12px">Refurb label</button></div>` : ''}</td><td class="r num">${cents(x.price)}</td>
           <td class="r" style="white-space:nowrap">${x.invoiceId && x.draft ? `<a data-oinv="${x.invoiceId}" class="pill warn" style="cursor:pointer">On invoice #${esc(x.invoiceNo)} · not paid</a>` : x.invoiceId ? `<a data-oinv="${x.invoiceId}" class="pill ok" style="cursor:pointer">Paid · #${esc(x.invoiceNo)}</a>${x.creditedOn ? ` <span class="pill acc">credited on #${esc(x.creditedOn)}</span>` : ''}` : isOpen ? `<span class="pill warn">Due</span> <button data-rmch="${x.id}" aria-label="Remove ${esc(x.desc)}" style="min-height:30px;padding:2px 8px">✕</button>` : '<span class="pill bad">Unpaid</span>'}</td></tr>`).join('')}</tbody></table></div>`
@@ -2721,7 +2737,7 @@ async function viewTicket(el){
       </div>
       <div class="panel stack">
         <div class="row" style="justify-content:space-between"><h3>Parts pulled from stock</h3>${can(2) ? `<span class="muted small">${money(partsCost)} part cost</span>` : ''}</div>
-        ${t.partsUsed.length ? `<ul style="margin:0;padding-left:18px">${t.partsUsed.map(p => `<li>${esc(p.name)} <span class="muted small">· ${cents(+p.cost || 0)} · ${p.bundled ? 'supply, comes with the back glass' : p.costOnly ? 'cost only' : p.chargeId ? 'with its charge' : 'no charge'}${p.by ? ' · ' + esc(staffName(p.by)) : ''}</span>${p.damaged ? ` <span class="pill bad">damaged${p.damagedBy ? ' · ' + esc(staffName(p.damagedBy)) : ''}</span>${p.damagedNote ? `<div class="small muted">${esc(p.damagedNote)}</div>` : ''}` : t.status !== 'resolved' && !p.defective && !p.partOrderId ? ` <button data-dmg="${t.partsUsed.indexOf(p)}" style="min-height:26px;padding:0 8px;font-size:12px">Damaged?</button>` : ''}${p.rma ? ` <button data-rmal="${t.partsUsed.indexOf(p)}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button>` : ''}${p.rma ? ` <span class="pill warn">old part → RMA</span>${p.rmaReason ? ` <span class="small muted">${esc(p.rmaReason)}</span>` : ''}` : ''}${p.defective ? ` <span class="pill bad">defective → RMA</span> <span class="small muted">${esc(p.defectReason || '')}</span> <button data-rmad="${esc(p.at)}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button>` : ''}${p.replaces ? ' <span class="pill">replacement · $0 to this ticket</span>' : ''}${p.partId && !p.defective && !p.damaged && !p.replaces && t.status !== 'resolved' ? ` <button data-defect="${esc(p.at)}" style="min-height:26px;padding:0 8px;font-size:12px">Defective → RMA</button>` : ''}${!p.chargeId && !p.damaged && !p.replaces ? ` <button data-tprm="${esc(p.at)}" title="${p.defective || p.rma ? 'Added by mistake? Take it off: back on the shelf and off the RMA list.' : 'Added by mistake? Take it off. It goes back on the shelf.'}" style="min-height:26px;padding:0 8px;font-size:12px">✕ Remove</button>` : ''}</li>`).join('')}</ul>` : '<span class="muted small">None yet. Adding a repair charge pulls its part from this store\'s stock automatically.</span>'}
+        ${t.partsUsed.length ? `<ul style="margin:0;padding-left:18px">${t.partsUsed.map(p => `<li>${esc(p.name)} <span class="muted small">· ${cents(+p.cost || 0)} · ${p.bundled ? 'supply, comes with the back glass' : p.upgradeCredit ? 'old part going back to Sentrix, cost comes off' : p.costOnly ? 'cost only' : p.chargeId ? 'with its charge' : 'no charge'}${p.by ? ' · ' + esc(staffName(p.by)) : ''}</span>${p.damaged ? ` <span class="pill bad">damaged${p.damagedBy ? ' · ' + esc(staffName(p.damagedBy)) : ''}</span>${p.damagedNote ? `<div class="small muted">${esc(p.damagedNote)}</div>` : ''}` : t.status !== 'resolved' && !p.defective && !p.partOrderId && !p.upgradeCredit ? ` <button data-dmg="${t.partsUsed.indexOf(p)}" style="min-height:26px;padding:0 8px;font-size:12px">Damaged?</button>` : ''}${p.rma ? ` <button data-rmal="${t.partsUsed.indexOf(p)}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button>` : ''}${p.rma ? ` <span class="pill warn">old part → RMA</span>${p.rmaReason ? ` <span class="small muted">${esc(p.rmaReason)}</span>` : ''}` : ''}${p.defective ? ` <span class="pill bad">defective → RMA</span> <span class="small muted">${esc(p.defectReason || '')}</span> <button data-rmad="${esc(p.at)}" style="min-height:26px;padding:0 8px;font-size:12px">RMA label</button>` : ''}${p.replaces ? ' <span class="pill">replacement · $0 to this ticket</span>' : ''}${p.partId && !p.defective && !p.damaged && !p.replaces && t.status !== 'resolved' ? ` <button data-defect="${esc(p.at)}" style="min-height:26px;padding:0 8px;font-size:12px">Defective → RMA</button>` : ''}${!p.chargeId && !p.damaged && !p.replaces ? ` <button data-tprm="${esc(p.at)}" title="${p.defective || p.rma ? 'Added by mistake? Take it off: back on the shelf and off the RMA list.' : 'Added by mistake? Take it off. It goes back on the shelf.'}" style="min-height:26px;padding:0 8px;font-size:12px">✕ Remove</button>` : ''}</li>`).join('')}</ul>` : '<span class="muted small">None yet. Adding a repair charge pulls its part from this store\'s stock automatically.</span>'}
         ${t.status !== 'resolved' ? `<div class="row"><button id="t-order">+ Special order a part</button><button id="t-rma" title="Put a part from this ticket in the RMA bin: a special-order part that won't be used, or an old part we installed before that's still under Sentrix warranty">+ Add to RMA</button><button id="t-refurb" title="Put a screen from this ticket in the refurb bin">+ Add to refurb</button></div>
           <details><summary class="small muted" style="cursor:pointer">Pull a part without a charge (warranty, rework, or a part damaged during the repair)</summary>
           <div class="row" style="margin-top:8px;align-items:flex-start">${partPickHTML('t-part', 'Type the part, e.g. 13 pro screen')}<button id="t-usepart">Use part</button></div></details>` : `<div class="row"><button id="t-rma" title="Put a part from this ticket in the RMA bin: a special-order part that won't be used, or an old part we installed before that's still under Sentrix warranty">+ Add to RMA</button><button id="t-refurb" title="Put a screen from this ticket in the refurb bin">+ Add to refurb</button></div>`}
@@ -2808,6 +2824,7 @@ Close it anyway?`)) { e.target.value = t.status; return; }
     if (k === 'diag') return addCh({desc: 'Diagnostic · ' + t.device, cat: 'Diagnostic', price: diagFor(t.device, set)}, true);
  });
   $('#ch-add') && ($('#ch-add').onclick = () => chargeSheet(t, c, () => viewTicket(el)));
+  $('#ch-upg') && ($('#ch-upg').onclick = () => upgradeSheet(t, c, () => viewTicket(el)));
   /* Deposit / partial payment: pay part now on its own invoice; it comes off the final bill automatically */
   $('#ch-dep') && ($('#ch-dep').onclick = () => partPaySheet(t, drafts[0] || null));
   el.querySelectorAll('[data-oinv]').forEach(a => a.onclick = () => go('invoice', {invoiceId: a.dataset.oinv}));
@@ -2913,7 +2930,7 @@ Close it anyway?`)) { e.target.value = t.status; return; }
   /* Nov 28 (Sam): staff add parts to RMA / refurb by hand from the ticket — the POS can't foresee every case
      (an old part we installed before that's still under Sentrix warranty, a screen pulled during a repair, etc.). Nothing here changes shelf counts. */
   $('#t-rma').onclick = () => { const left = myOrders.filter(o => !rmaOrd.has(o.id) && o.status !== 'cancelled');
-    const used = [...new Set(t.partsUsed.filter(p => !p.defective && !p.rma).map(p => p.name))];
+    const used = [...new Set(t.partsUsed.filter(p => !p.defective && !p.rma && !p.upgradeCredit).map(p => p.name))];
     const why = ['Old part from our earlier repair · still under Sentrix warranty', 'Special-order part not used on this ticket', 'Defective / failed', 'Wrong part'];
     sheet(`<div class="row" style="justify-content:space-between"><h3>Add to RMA · #${t.number}</h3><button data-close>Close</button></div>
       <p class="small muted" style="margin:0">Any part from this ticket that goes back to Sentrix for credit: a special-order part we won't use, or the old part off a device we fixed before. It goes in the RMA bin. If a new part went in to replace it, pick it below so it comes off the shelf count (a shelf part already on this ticket that failed uses <b>Defective → RMA</b> next to it instead).</p>
@@ -3521,6 +3538,31 @@ function refundFind(after){
   });
 }
 /* step 2: pick what comes back, how much, and how the money goes back */
+/* Jan 1 '27 (Josh): warranty customer upgrades (LCD → OLED). New repair at full price, minus what they paid the first time; the old part's cost comes off when it goes back to Sentrix. */
+async function upgradeSheet(t, c, after){
+  let opts; try { opts = await Store.upgradeOptions(S.user, t.id); } catch (e) { toast(e.message); return; }
+  const due = (t.charges || []).filter(x => (!x.invoiceId || x.draft) && REPAIR_CATS.includes(x.cat)); const newSum = chSum(due); let pick = opts[0]?.id;
+  sheet(`<div class="row" style="justify-content:space-between"><h3>Upgrade credit · #${t.number}</h3><button data-close>Close</button></div>
+    <p class="small muted" style="margin:0">For a warranty customer who wants a better part. They pay the new price minus what they already paid.</p><div id="ug-b" class="stack"></div>`, (L, close) => {
+    const B = L.querySelector('#ug-b');
+    const draw = () => {
+      if (!opts.length) { B.innerHTML = '<div class="banner warn small">There is no paid repair left to credit on the original ticket. It was already credited or refunded, or it was never paid here.</div>'; return; }
+      const o = opts.find(x => x.id === pick); const short = newSum < o.credit;
+      B.innerHTML = `<div class="stack" style="gap:6px"><span class="label">What they paid for the first time</span>${opts.map(x => `<label class="row" style="gap:10px;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);flex-wrap:nowrap"><input type="radio" name="ug-o" value="${x.id}" ${x.id === pick ? 'checked' : ''} style="width:20px;height:20px;flex:none"><span style="flex:1">${esc(x.desc)}<span class="small muted" style="display:block">Invoice #${esc(x.invoiceNo)} · ${fmtDate(x.paidAt)}</span></span><b class="num">${cents(x.credit)}</b></label>`).join('')}</div>
+        ${short ? `<div class="banner warn small">${due.length ? `The new repair on this ticket is ${cents(newSum)}, less than the credit.` : 'Add the new repair first, at full price (no discount).'} Then come back and tap Upgrade credit.</div><button class="primary" id="ug-add" style="min-height:48px">+ Add the new repair</button>`
+        : `<label class="row" style="gap:10px;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);flex-wrap:nowrap"><input type="checkbox" id="ug-r" checked ${o.inRma ? 'disabled' : ''} style="width:20px;height:20px;flex:none"><span>The old part goes back to Sentrix (RMA)<span class="small muted" style="display:block">${o.inRma ? `${esc(o.partName)} is already on the RMA list.` : `Puts ${esc(o.partName)} on the RMA list and takes its cost off this job. Untick it if the customer damaged it.`}</span></span></label>
+          <div class="stack" style="gap:4px;border-top:1px solid var(--line);padding-top:10px">${due.map(x => `<div class="row small" style="justify-content:space-between"><span>${esc(x.desc)}</span><span class="num">${cents(x.price)}</span></div>`).join('')}<div class="row small" style="justify-content:space-between"><span>Already paid</span><span class="num">−${cents(o.credit)}</span></div>
+            <div class="row" style="justify-content:space-between"><b>They pay <span class="small muted">+ tax</span></b><b class="num" id="ug-t" style="font-size:20px">${cents(newSum - o.credit)}</b></div></div>
+          <div class="err" id="ug-e" role="alert"></div><button class="primary" id="ug-go" style="min-height:48px">Add the credit</button>`}`;
+      B.querySelectorAll('[name="ug-o"]').forEach(r => r.onchange = () => { pick = r.value; draw(); });
+      B.querySelector('#ug-add') && (B.querySelector('#ug-add').onclick = () => { close(); chargeSheet(t, c, after); });
+      B.querySelector('#ug-go') && (B.querySelector('#ug-go').onclick = async e => { const rma = B.querySelector('#ug-r').checked; e.target.disabled = true;
+        try { await Store.upgradeCredit(S.user, t.store, t.id, o.id, rma); close(); toast('Credit added: −' + cents(o.credit)); if (rma && !o.inRma) binLabelSheet('RMA', {name: o.partName, device: t.device, reason: 'Customer upgraded · still under Sentrix warranty', ticket: t.number, store: t.store, by: S.user.id}); after && after(); }
+        catch (err) { B.querySelector('#ug-e').textContent = err.message; e.target.disabled = false; } });
+    };
+    draw();
+  });
+}
 function refundSheet(inv, after, preset){
   if (!inv) return; if (inv.refundOf || inv.total < 0) { toast("That's a refund already."); return; }
   const done = idx => (inv.refunded || []).find(x => x.idx === idx);
@@ -4857,7 +4899,7 @@ async function viewSpotCheck(el){
   const flags = [], warn = (lvl, text, ref) => flags.push({lvl, text, ref});
   const tks = D.tickets || [], invs = D.invoices || [], moves = D.moves || [], log = D.log || [];
   /* 1) parts that came off the shelf for tickets today */
-  const used = []; tks.forEach(t => (t.partsUsed || []).filter(u => inDay(u.at)).forEach(u => { const ch = (t.charges || []).find(c => c.id === u.chargeId);
+  const used = []; tks.forEach(t => (t.partsUsed || []).filter(u => inDay(u.at) && !u.upgradeCredit).forEach(u => { const ch = (t.charges || []).find(c => c.id === u.chargeId);
     used.push({t, u, ch}); if (!ch && !t.deletedAt && !SPOT_CONSUMABLE.test(u.name || '')) warn('bad', `<b>${esc(u.name)}</b> came off the shelf for ticket #${t.number} but isn't charged on it`, '#' + t.number);
     if (t.deletedAt) warn('bad', `Ticket #${t.number} was deleted but <b>${esc(u.name)}</b> was used on it: is the part back on the shelf?`, '#' + t.number); }));
   /* 2) repairs charged today that didn't take a part */
@@ -6157,7 +6199,7 @@ async function viewInvoice(el){
   if (L.some(l => l.deviceId) && (!S.allDevs || Date.now() - (S.allDevsAt || 0) > 60000)) { S.allDevs = await Store.devices().catch(() => []); S.allDevsAt = Date.now(); }
   const lt = l => Math.round((+l.price || 0) * (+l.qty || 1) * 100) / 100;
   const lc = l => { const q = +l.qty || 1;
-    if (l.price < 0 || ['Discount', 'Diagnostic credit'].includes(l.cat)) return null;
+    if (l.cat !== 'Upgrade credit' && (l.price < 0 || ['Discount', 'Diagnostic credit'].includes(l.cat))) return null;
     if (l.deviceId) { const d = (S.allDevs || []).find(x => x.id === l.deviceId); return d ? devCost(d) : null; }
     if (l.productId) { const p = (S.prods || []).find(x => x.id === l.productId); return p && p.cost != null ? (+p.cost || 0) * q : null; }
     if (l.chargeId) { const c = [t, ...(t ? [] : [])].filter(Boolean).flatMap(x => x.charges || []).find(x => x.id === l.chargeId); return c && c.partCost != null ? +c.partCost : null; }
@@ -6183,7 +6225,7 @@ async function viewInvoice(el){
         ${L.map((l, i) => { const neg = l.price < 0 || ['Discount', 'Diagnostic credit'].includes(l.cat); const dOpen = IV_OPEN.has(inv.id + ':' + i); const dn = discNote(l); const lockP = !neg && !can(2) && !l.priceOkBy && !IV_UNLOCK.has(inv.id + ':' + i);
           return open ? `<tr><td><input data-ld="${i}" value="${esc(l.desc)}" aria-label="Item" style="min-height:36px"><div class="small muted">${esc(l.cat || '')}${l.chargeId ? (l.ticketNo ? ' · ticket #' + l.ticketNo : ' · from the ticket') : ''}${l.glass ? ' · lifetime warranty' : ''}${l.retail ? ' · store price ' + cents(l.retail) : ''}</div>${dn ? `<div class="small" style="color:var(--ok)">${esc(dn)}</div>` : ''}</td>
             <td class="r"><input data-lq="${i}" value="${l.qty}" inputmode="numeric" aria-label="Qty" style="width:60px;min-height:36px;text-align:right" ${neg ? 'disabled' : ''}></td>
-            <td class="r">${dn ? `<div class="small muted" style="white-space:nowrap">Regular</div>` : ''}<input data-lp="${i}" value="${(+(l.orig || l.price)).toFixed(2)}" inputmode="decimal" aria-label="${dn ? 'Regular price' : 'Price'}" style="width:100px;min-height:36px;text-align:right" ${l.cat === 'Diagnostic credit' || lockP ? 'disabled' : ''} ${lockP ? 'title="Changing a price after it\'s on the invoice needs a manager PIN."' : ''}>${lockP ? `<button data-unl="${i}" title="Manager PIN to change this price" style="min-height:28px;padding:0 8px;font-size:12px;margin-top:4px;display:block;margin-left:auto">🔒 Change</button>` : ''}${dn ? `<div class="small num" style="white-space:nowrap">now <b>${cents(l.price)}</b></div>` : ''}</td>
+            <td class="r">${dn ? `<div class="small muted" style="white-space:nowrap">Regular</div>` : ''}<input data-lp="${i}" value="${(+(l.orig || l.price)).toFixed(2)}" inputmode="decimal" aria-label="${dn ? 'Regular price' : 'Price'}" style="width:100px;min-height:36px;text-align:right" ${['Diagnostic credit', 'Upgrade credit'].includes(l.cat) || lockP ? 'disabled' : ''} ${lockP ? 'title="Changing a price after it\'s on the invoice needs a manager PIN."' : ''}>${lockP ? `<button data-unl="${i}" title="Manager PIN to change this price" style="min-height:28px;padding:0 8px;font-size:12px;margin-top:4px;display:block;margin-left:auto">🔒 Change</button>` : ''}${dn ? `<div class="small num" style="white-space:nowrap">now <b>${cents(l.price)}</b></div>` : ''}</td>
             <td class="r small num muted" title="Our cost (set where the item comes from)">${costKnown[i] == null ? '—' : cents(costKnown[i])}</td>
             <td style="text-align:center"><input type="checkbox" data-lt="${i}" ${isTaxable(l) ? 'checked' : ''} aria-label="Taxable" style="width:22px;height:22px"></td>
             <td class="r num">${dn ? `<s class="muted small">${cents(+l.orig * l.qty)}</s><br>` : ''}${cents(lt(l))}</td><td class="r" style="white-space:nowrap">${neg ? '' : `<button data-dd="${i}" aria-label="Discount on ${esc(l.desc)}" aria-expanded="${dOpen}" title="Discount this item" style="min-height:32px;padding:2px 8px">${dOpen ? '▴' : '▾'}</button> `}<button data-lx="${i}" aria-label="Remove ${esc(l.desc)}" style="min-height:32px;padding:2px 8px">✕</button></td></tr>
